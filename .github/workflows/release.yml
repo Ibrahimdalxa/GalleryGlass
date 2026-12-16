@@ -24,7 +24,7 @@ jobs:
       - name: Build Unsigned Release APK
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew assembleRelease -Pksp.useKSP2=false
 
       - name: Sign Release APK
         uses: r0adkll/sign-android-release@v1
