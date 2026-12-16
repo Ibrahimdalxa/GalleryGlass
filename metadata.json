@@ -1,0 +1,6 @@
+{
+  "name": "GalleryGlass",
+  "description": "A luxury liquid-glass gallery app with a realistic interactive 3D book page-turn photo viewer, backdrop blur, dynamic ambient palettes, and smooth shared-element transitions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
