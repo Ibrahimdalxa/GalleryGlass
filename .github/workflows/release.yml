@@ -24,7 +24,12 @@ jobs:
       - name: Build Unsigned Release APK
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease -Pksp.useKSP2=false
+          ./gradlew assembleRelease \
+            --no-daemon \
+            --no-parallel \
+            --no-configuration-cache \
+            -Dorg.gradle.workers.max=1 \
+            -Pksp.incremental=false
 
       - name: Sign Release APK
         uses: r0adkll/sign-android-release@v1
@@ -41,3 +46,4 @@ jobs:
         with:
           files: ${{ steps.sign_app.outputs.signedReleaseFile }}
           generate_release_notes: true
+          
