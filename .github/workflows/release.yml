@@ -21,9 +21,9 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Build Unsigned Release APK
+      - name: Build & Sign Release APK
         run: |
-          sed -i 's/signingConfig =/\/\/ signingConfig =/g' app/build.gradle.kts
+          sed -i 's/signingConfig =/\/\/ signingConfig =/g' app/build/outputs/apk/release/../build.gradle.kts 2>/dev/null || sed -i 's/signingConfig =/\/\/ signingConfig =/g' app/build.gradle.kts
           chmod +x gradlew
           ./gradlew assembleRelease \
             --no-daemon \
@@ -32,19 +32,23 @@ jobs:
             -Dorg.gradle.workers.max=1 \
             -Pksp.incremental=false
 
-      - name: Sign Release APK
-        uses: r0adkll/sign-android-release@v1
-        id: sign_app
-        with:
-          releaseDirectory: app/build/outputs/apk/release
-          signingKeyBase64: ${{ secrets.SIGNING_KEY }}
-          alias: ${{ secrets.ALIAS }}
-          keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
-          keyPassword: ${{ secrets.KEY_PASSWORD }}
+          echo "${{ secrets.SIGNING_KEY }}" | base64 -d > release.jks
+          BUILD_TOOLS=$(ls $ANDROID_HOME/build-tools | sort -V | tail -n 1)
+          UNSIGNED_APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+
+          $ANDROID_HOME/build-tools/$BUILD_TOOLS/zipalign -p 4 "$UNSIGNED_APK" aligned.apk
+          $ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner sign \
+            --ks release.jks \
+            --ks-key-alias "${{ secrets.ALIAS }}" \
+            --ks-pass "pass:${{ secrets.KEY_STORE_PASSWORD }}" \
+            --key-pass "pass:${{ secrets.KEY_PASSWORD }}" \
+            --out "GalleryGlass-${{ github.ref_name }}.apk" \
+            aligned.apk
 
       - name: Create GitHub Release & Upload APK
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ steps.sign_app.outputs.signedReleaseFile }}
+          files: GalleryGlass-${{ github.ref_name }}.apk
           generate_release_notes: true
           
+    
