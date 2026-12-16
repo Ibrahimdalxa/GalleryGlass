@@ -23,6 +23,7 @@ jobs:
 
       - name: Build Unsigned Release APK
         run: |
+          sed -i 's/signingConfig =/\/\/ signingConfig =/g' app/build.gradle.kts
           chmod +x gradlew
           ./gradlew assembleRelease \
             --no-daemon \
