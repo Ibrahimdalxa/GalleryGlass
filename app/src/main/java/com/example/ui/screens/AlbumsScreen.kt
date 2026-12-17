@@ -69,7 +69,7 @@ import com.example.ui.theme.PrismViolet
 import dev.chrisbanes.haze.HazeState
 
 private val AlbumCardShape = RoundedCornerShape(28.dp)
-private val AlbumFooterShape = RoundedCornerShape(22.dp)
+private val AlbumFooterShape = RoundedCornerShape(18.dp) // R_inner = 28.dp - 10.dp padding
 
 @Composable
 fun AlbumsScreen(
@@ -155,7 +155,7 @@ fun AlbumsScreen(
         ) {
             GlassSectionHeaderBar(
                 title = stringResource(R.string.nav_albums),
-                accentColor = PrismViolet,
+                accentColor = PrismCyan,
                 hazeState = hazeState,
                 onActionClick = { isZMenuOpen = !isZMenuOpen },
                 actionContentDescription = stringResource(R.string.action_settings),
@@ -185,7 +185,7 @@ fun AlbumsScreen(
                         tintOverride = if (LocalGlassColors.current.isDark) Color(0xD112141A) else null,
                         shadowElevation = 18.dp,
                         borderWidth = 0.5.dp,
-                        accentGlowColor = PrismViolet,
+                        accentGlowColor = PrismCyan,
                         modifier = Modifier
                             .widthIn(min = 256.dp, max = 282.dp)
                             .testTag("albums_z_dropdown")
@@ -193,7 +193,7 @@ fun AlbumsScreen(
                         Box(modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp)) {
                             ZMenuBookPageSettingsSection(
                                 isBookPageView = isBookPageView,
-                                accentColor = PrismViolet,
+                                accentColor = PrismCyan,
                                 onToggleBookPageView = onToggleBookPageView,
                                 onOpenFullSettings = {
                                     isZMenuOpen = false
@@ -289,8 +289,8 @@ private fun AlbumGlassCard(
         GlassSurface(
             hazeState = null,
             shape = AlbumFooterShape,
-            cornerRadiusDp = 22.dp,
-            accentGlowColor = if (album.id == "FAVORITES") PrismViolet else PrismCyan,
+            cornerRadiusDp = 18.dp,
+            accentGlowColor = null,
             shadowElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth()

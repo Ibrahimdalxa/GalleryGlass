@@ -298,8 +298,8 @@ fun ZMenuBookPageSettingsSection(
         Text(
             text = stringResource(R.string.z_menu_view_settings),
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = accentColor,
+            fontWeight = FontWeight.Medium,
+            color = glassColors.textSecondary,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
         )
 
@@ -309,7 +309,7 @@ fun ZMenuBookPageSettingsSection(
                 .clip(RoundedCornerShape(16.dp))
                 .background(
                     if (isBookPageView) {
-                        accentColor.copy(alpha = if (glassColors.isDark) 0.20f else 0.14f)
+                        accentColor.copy(alpha = if (glassColors.isDark) 0.16f else 0.10f)
                     } else {
                         Color.Transparent
                     }

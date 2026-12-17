@@ -299,7 +299,7 @@ fun AboutDeveloperDialog(
                     ) {
                         Text(
                             text = stringResource(R.string.about_dev_version),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Medium,
                             color = if (glassColors.isDark) {
                                 Color.White.copy(alpha = 0.65f)
@@ -371,7 +371,7 @@ private fun ContactGlassPill(
                 } else {
                     glassColors.textPrimary
                 },
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(18.dp)
             )
             Text(
                 text = label,

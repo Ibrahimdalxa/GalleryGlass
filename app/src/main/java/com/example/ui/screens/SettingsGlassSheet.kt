@@ -40,14 +40,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.AutoStories
-import androidx.compose.material.icons.outlined.BlurOn
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -83,6 +79,9 @@ import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.R
 import com.example.domain.model.ViewerTransitionStyle
+import com.example.ui.components.GlassRadioGroup
+import com.example.ui.components.GlassRadioOption
+import com.example.ui.components.GlassRadioPresets
 import com.example.ui.theme.SpaceGroteskFontFamily
 import dev.chrisbanes.haze.HazeState
 
@@ -266,64 +265,50 @@ private fun MainSettingsContent(
             color = colorScheme.primary
         )
 
-        // Plain solid transition style radio cards: Book Page, Slide, Fade
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ViewerTransitionStyle.entries.forEach { style ->
-                val selected = style == currentTransitionStyle
-                val icon = when (style) {
-                    ViewerTransitionStyle.BOOK_PAGE -> Icons.Outlined.AutoStories
-                    ViewerTransitionStyle.SLIDE -> Icons.Outlined.SwapHoriz
-                    ViewerTransitionStyle.FADE -> Icons.Outlined.BlurOn
-                }
-                Surface(
-                    color = if (selected) cardSelectedBg else cardUnselectedBg,
-                    contentColor = colorScheme.onSurface,
-                    shape = RoundedCornerShape(20.dp),
-                    border = BorderStroke(
-                        width = if (selected) 1.5.dp else 1.dp,
-                        color = if (selected) colorScheme.primary else subtleBorderColor
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .clickable { onSelectTransitionStyle(style) }
-                        .testTag("transition_option_${style.name}")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = if (selected) colorScheme.primary else colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = style.displayName,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colorScheme.onSurface
-                            )
-                            Text(
-                                text = style.subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colorScheme.onSurfaceVariant
-                            )
-                        }
-                        if (selected) {
-                            Icon(
-                                imageVector = Icons.Filled.CheckCircle,
-                                contentDescription = "Selected",
-                                tint = colorScheme.primary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-                }
+        // Uiverse.io Glass Radio Group for 3-way Page Turn Transition (Book Page, Slide, Fade)
+        val transitionOptions = remember {
+            listOf(
+                GlassRadioOption(
+                    value = ViewerTransitionStyle.BOOK_PAGE,
+                    label = ViewerTransitionStyle.BOOK_PAGE.displayName,
+                    style = GlassRadioPresets.Silver,
+                    testTag = "transition_option_${ViewerTransitionStyle.BOOK_PAGE.name}"
+                ),
+                GlassRadioOption(
+                    value = ViewerTransitionStyle.SLIDE,
+                    label = ViewerTransitionStyle.SLIDE.displayName,
+                    style = GlassRadioPresets.Gold,
+                    testTag = "transition_option_${ViewerTransitionStyle.SLIDE.name}"
+                ),
+                GlassRadioOption(
+                    value = ViewerTransitionStyle.FADE,
+                    label = ViewerTransitionStyle.FADE.displayName,
+                    style = GlassRadioPresets.Platinum,
+                    testTag = "transition_option_${ViewerTransitionStyle.FADE.name}"
+                )
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            GlassRadioGroup(
+                options = transitionOptions,
+                selectedValue = currentTransitionStyle,
+                onSelect = onSelectTransitionStyle,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_transition_radio_group")
+            )
+            AnimatedContent(
+                targetState = currentTransitionStyle,
+                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                label = "transition_subtitle"
+            ) { style ->
+                Text(
+                    text = style.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
             }
         }
 

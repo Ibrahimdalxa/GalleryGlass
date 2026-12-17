@@ -136,11 +136,7 @@ fun TimelineScreen(
     val isDedicatedMediaSection = !isFavoritesOnly && selectedAlbumTitle == null &&
         (mediaFilter == MediaFilter.PHOTOS || mediaFilter == MediaFilter.VIDEOS)
     val showTopSectionHeader = selectedAlbumTitle == null && (isDedicatedMediaSection || isFavoritesOnly)
-    val sectionAccent = when {
-        isFavoritesOnly -> PrismRose
-        mediaFilter == MediaFilter.VIDEOS -> PrismAmber
-        else -> PrismCyan
-    }
+    val sectionAccent = PrismCyan
     val statusBarTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val gridTopPadding = if (showTopSectionHeader) {
         statusBarTopPadding + 86.dp
@@ -243,9 +239,9 @@ fun TimelineScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "ALBUM COLLECTION",
+                                        text = "Album collection",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = PrismCyan
+                                        color = glassColors.textSecondary
                                     )
                                     Text(
                                         text = selectedAlbumTitle,
@@ -448,8 +444,8 @@ private fun SectionHeaderAndSortBar(
                         Text(
                             text = stringResource(R.string.z_menu_sort_by),
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = accentColor,
+                            fontWeight = FontWeight.Medium,
+                            color = glassColors.textSecondary,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                         )
 

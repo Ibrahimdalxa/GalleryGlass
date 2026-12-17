@@ -424,7 +424,7 @@ fun MusicNowPlayingSheet(
             .drawWithCache {
                 val topGlow = Brush.radialGradient(
                     colors = listOf(
-                        PrismEmerald.copy(alpha = if (glassColors.isDark) 0.40f else 0.24f),
+                        PrismCyan.copy(alpha = if (glassColors.isDark) 0.12f else 0.08f),
                         Color.Transparent
                     ),
                     center = Offset(size.width * 0.22f, size.height * 0.18f),
@@ -432,7 +432,7 @@ fun MusicNowPlayingSheet(
                 )
                 val bottomGlow = Brush.radialGradient(
                     colors = listOf(
-                        PrismCyan.copy(alpha = if (glassColors.isDark) 0.30f else 0.20f),
+                        PrismCyan.copy(alpha = if (glassColors.isDark) 0.08f else 0.05f),
                         Color.Transparent
                     ),
                     center = Offset(size.width * 0.82f, size.height * 0.78f),
@@ -476,11 +476,11 @@ fun MusicNowPlayingSheet(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "OFFLINE MUSIC",
+                        text = "Offline music",
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = PrismEmerald,
-                        letterSpacing = 1.2.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = glassColors.textSecondary,
+                        letterSpacing = 0.4.sp,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis
@@ -503,7 +503,7 @@ fun MusicNowPlayingSheet(
                         contentDescription = "Toggle up next queue",
                         hazeState = null,
                         isActive = showQueue,
-                        activeColor = PrismEmerald,
+                        activeColor = PrismCyan,
                         onClick = {
                             isSpeedMenuOpen = false
                             showQueue = !showQueue
@@ -545,8 +545,8 @@ fun MusicNowPlayingSheet(
                             hazeState = null,
                             shape = RoundedCornerShape(28.dp),
                             cornerRadiusDp = 28.dp,
-                            accentGlowColor = PrismEmerald,
-                            shadowElevation = 12.dp,
+                            accentGlowColor = null,
+                            shadowElevation = 10.dp,
                             modifier = Modifier.fillMaxSize()
                         ) {
                             Column(
@@ -691,7 +691,7 @@ fun MusicNowPlayingSheet(
             // Liquid Glass Audio Scrubber & Live Timecodes
             LiquidAudioScrubber(
                 progressState = progressState,
-                accentColor = PrismEmerald,
+                accentColor = PrismCyan,
                 onScrubStarted = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 },
@@ -711,8 +711,8 @@ fun MusicNowPlayingSheet(
                 hazeState = null,
                 shape = RoundedCornerShape(32.dp),
                 cornerRadiusDp = 32.dp,
-                accentGlowColor = PrismEmerald,
-                shadowElevation = 14.dp,
+                accentGlowColor = null,
+                shadowElevation = 12.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(

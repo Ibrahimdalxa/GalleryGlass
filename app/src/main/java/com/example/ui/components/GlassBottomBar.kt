@@ -1,10 +1,11 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -24,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,12 +43,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -91,11 +90,9 @@ data class GlassTabItem(
  * Reusable iOS 18 / visionOS styled Floating Bottom Navigation Bar (`GlassBottomBar`).
  *
  * Features:
- * - Max-width 360.dp centered floating dock with `blurRadius = 28.dp` (backdrop blur & saturation).
- * - Refined active tab pill with even 5.dp inner padding from top and bottom edges, soft inner specular
- *   highlight, and zero outer stroke.
- * - Fluid iOS spring physics sliding transition (`dampingRatio = 0.65f`, `stiffness = 220f`).
- * - Tactile press micro-interactions (`scale(0.92)` on touch) and clean muted hierarchy for inactive items.
+ * - Max-width 360.dp centered floating dock with backdrop blur & saturation.
+ * - GPU-only `translationX` indicator glide with silky spring physics (zero relayout per frame).
+ * - Smooth animated icon & label color transitions + tactile press micro-interactions.
  */
 @Composable
 fun GlassBottomBar(
@@ -107,6 +104,7 @@ fun GlassBottomBar(
     modifier: Modifier = Modifier
 ) {
     val glassColors = LocalGlassColors.current
+    val density = LocalDensity.current
     val currentRoute = navBackStackEntry?.destination?.route ?: GlassbookDestinations.PHOTOS
     val selectedIndex = items.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
     val activeAccent = items.getOrNull(selectedIndex)?.accentColor ?: PrismCyan
@@ -161,21 +159,24 @@ fun GlassBottomBar(
                 ) {
                     val tabCount = items.size.coerceAtLeast(1)
                     val tabWidth = maxWidth / tabCount
+                    val tabWidthPx = with(density) { tabWidth.toPx() }
 
-                    // Fluid iOS spring physics sliding transition (dampingRatio = 0.65, stiffness = 220)
-                    val indicatorOffset by animateDpAsState(
-                        targetValue = tabWidth * selectedIndex,
+                    // GPU-only spring sliding transition (no layout pass during animation)
+                    val indicatorTranslationX by animateFloatAsState(
+                        targetValue = tabWidthPx * selectedIndex,
                         animationSpec = spring(
-                            dampingRatio = 0.65f,
-                            stiffness = 220f
+                            dampingRatio = 0.78f,
+                            stiffness = 340f
                         ),
-                        label = "glass_tab_indicator_offset"
+                        label = "glass_tab_indicator_translation"
                     )
 
-                    // Refined active pill with 5px inner padding from top/bottom and soft inner specular highlight
+                    // Refined active pill with 5dp inner padding from top/bottom and soft inner specular highlight
                     Box(
                         modifier = Modifier
-                            .offset(x = indicatorOffset)
+                            .graphicsLayer {
+                                translationX = indicatorTranslationX
+                            }
                             .width(tabWidth)
                             .fillMaxHeight()
                             .padding(horizontal = 4.dp, vertical = 5.dp)
@@ -214,7 +215,7 @@ fun GlassBottomBar(
                             }
                     )
 
-                    // Row of tab items with tactile scale press effect
+                    // Row of tab items with tactile scale press effect & smooth color transitions
                     Row(
                         modifier = Modifier.fillMaxSize(),
                         verticalAlignment = Alignment.CenterVertically
@@ -227,10 +228,34 @@ fun GlassBottomBar(
                             val tabScale by animateFloatAsState(
                                 targetValue = if (isPressed) 0.92f else 1f,
                                 animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
                                     stiffness = Spring.StiffnessMedium
                                 ),
                                 label = "tab_scale_${item.route}"
+                            )
+
+                            val iconTint by animateColorAsState(
+                                targetValue = if (isSelected) {
+                                    item.accentColor
+                                } else if (glassColors.isDark) {
+                                    Color.White.copy(alpha = 0.45f)
+                                } else {
+                                    glassColors.textSecondary.copy(alpha = 0.72f)
+                                },
+                                animationSpec = tween(durationMillis = 240),
+                                label = "tab_icon_tint_${item.route}"
+                            )
+
+                            val labelTint by animateColorAsState(
+                                targetValue = if (isSelected) {
+                                    glassColors.textPrimary
+                                } else if (glassColors.isDark) {
+                                    Color.White.copy(alpha = 0.45f)
+                                } else {
+                                    glassColors.textSecondary.copy(alpha = 0.72f)
+                                },
+                                animationSpec = tween(durationMillis = 240),
+                                label = "tab_label_tint_${item.route}"
                             )
 
                             Box(
@@ -265,11 +290,7 @@ fun GlassBottomBar(
                                     Icon(
                                         imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
                                         contentDescription = null,
-                                        tint = if (isSelected) {
-                                            item.accentColor
-                                        } else {
-                                            Color.White.copy(alpha = 0.45f)
-                                        },
+                                        tint = iconTint,
                                         modifier = Modifier.size(20.dp)
                                     )
 
@@ -280,11 +301,7 @@ fun GlassBottomBar(
                                             lineHeight = 11.sp,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                         ),
-                                        color = if (isSelected) {
-                                            glassColors.textPrimary
-                                        } else {
-                                            Color.White.copy(alpha = 0.45f)
-                                        },
+                                        color = labelTint,
                                         maxLines = 1,
                                         softWrap = false,
                                         overflow = TextOverflow.Ellipsis,

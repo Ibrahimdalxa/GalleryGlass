@@ -1,14 +1,21 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -75,6 +82,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -94,6 +103,7 @@ import com.example.domain.model.MusicBrowseTab
 import com.example.domain.model.MusicGroup
 import com.example.domain.model.MusicSortOption
 import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassGliderEasing
 import com.example.ui.components.GlassPillBadge
 import com.example.ui.components.GlassPopupReveal
 import com.example.ui.components.GlassSectionHeaderBar
@@ -197,66 +207,87 @@ fun MusicScreen(
                 )
             }
 
-            uiState.activeBrowseTab == MusicBrowseTab.ALBUMS && uiState.selectedGroupId == null -> {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 158.dp),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .hazeClean(state = hazeState)
-                        .testTag("music_albums_grid"),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = statusBarTopPadding + 140.dp,
-                        bottom = bottomContentPadding
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(
-                        items = uiState.groups,
-                        key = { it.id },
-                        contentType = { "music_album" }
-                    ) { group ->
-                        MusicAlbumGridCard(
-                            group = group,
-                            onClick = { onOpenGroup(group.id) }
-                        )
-                    }
-                }
-            }
-
-            (uiState.activeBrowseTab == MusicBrowseTab.ARTISTS || uiState.activeBrowseTab == MusicBrowseTab.FOLDERS) &&
-                uiState.selectedGroupId == null -> {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .hazeClean(state = hazeState)
-                        .testTag("music_groups_list"),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = statusBarTopPadding + 140.dp,
-                        bottom = bottomContentPadding
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(
-                        items = uiState.groups,
-                        key = { it.id },
-                        contentType = { "music_group" }
-                    ) { group ->
-                        MusicGroupRowCard(
-                            group = group,
-                            isFolder = uiState.activeBrowseTab == MusicBrowseTab.FOLDERS,
-                            onClick = { onOpenGroup(group.id) }
-                        )
-                    }
-                }
-            }
-
             else -> {
+                val browseEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+                AnimatedContent(
+                    targetState = Pair(uiState.activeBrowseTab, uiState.selectedGroupId),
+                    transitionSpec = {
+                        val fromIdx = MusicBrowseTab.entries.indexOf(initialState.first)
+                        val toIdx = MusicBrowseTab.entries.indexOf(targetState.first)
+                        val dir = if (toIdx >= fromIdx) 1 else -1
+                        (slideInHorizontally(
+                            animationSpec = tween(durationMillis = 250, easing = browseEase),
+                            initialOffsetX = { fullWidth -> dir * (fullWidth / 14) }
+                        ) + fadeIn(tween(200))) togetherWith
+                            (slideOutHorizontally(
+                                animationSpec = tween(durationMillis = 210, easing = browseEase),
+                                targetOffsetX = { fullWidth -> -dir * (fullWidth / 16) }
+                            ) + fadeOut(tween(160)))
+                    },
+                    label = "music_browse_tab_content",
+                    modifier = Modifier.fillMaxSize()
+                ) { (browseTab, selectedGroupId) ->
+                    when {
+                        browseTab == MusicBrowseTab.ALBUMS && selectedGroupId == null -> {
+                            LazyVerticalGrid(
+                                columns = GridCells.Adaptive(minSize = 158.dp),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .hazeClean(state = hazeState)
+                                    .testTag("music_albums_grid"),
+                                contentPadding = PaddingValues(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = statusBarTopPadding + 140.dp,
+                                    bottom = bottomContentPadding
+                                ),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(
+                                    items = uiState.groups,
+                                    key = { it.id },
+                                    contentType = { "music_album" }
+                                ) { group ->
+                                    MusicAlbumGridCard(
+                                        group = group,
+                                        onClick = { onOpenGroup(group.id) }
+                                    )
+                                }
+                            }
+                        }
+
+                        (browseTab == MusicBrowseTab.ARTISTS || browseTab == MusicBrowseTab.FOLDERS) &&
+                            selectedGroupId == null -> {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .hazeClean(state = hazeState)
+                                    .testTag("music_groups_list"),
+                                contentPadding = PaddingValues(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = statusBarTopPadding + 140.dp,
+                                    bottom = bottomContentPadding
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                items(
+                                    items = uiState.groups,
+                                    key = { it.id },
+                                    contentType = { "music_group" }
+                                ) { group ->
+                                    MusicGroupRowCard(
+                                        group = group,
+                                        isFolder = browseTab == MusicBrowseTab.FOLDERS,
+                                        onClick = { onOpenGroup(group.id) }
+                                    )
+                                }
+                            }
+                        }
+
+                        else -> {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
@@ -280,7 +311,7 @@ fun MusicScreen(
                                 hazeState = null,
                                 shape = RoundedCornerShape(24.dp),
                                 cornerRadiusDp = 24.dp,
-                                accentGlowColor = PrismEmerald,
+                                accentGlowColor = null,
                                 shadowElevation = 4.dp,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -297,22 +328,22 @@ fun MusicScreen(
                                         modifier = Modifier
                                             .size(40.dp)
                                             .clip(CircleShape)
-                                            .background(PrismEmerald.copy(alpha = 0.20f))
+                                            .background(PrismCyan.copy(alpha = 0.20f))
                                             .clickable { onOpenGroup(null) },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                             contentDescription = "Back to ${uiState.activeBrowseTab.label}",
-                                            tint = PrismEmerald,
+                                            tint = PrismCyan,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = uiState.activeBrowseTab.label.uppercase(),
+                                            text = uiState.activeBrowseTab.label,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = PrismEmerald
+                                            color = glassColors.textSecondary
                                         )
                                         Text(
                                             text = uiState.selectedGroupTitle,
@@ -325,7 +356,7 @@ fun MusicScreen(
                                     }
                                     GlassPillBadge(
                                         text = "${uiState.visibleTracks.size}",
-                                        accentColor = PrismEmerald
+                                        accentColor = PrismCyan
                                     )
                                 }
                             }
@@ -347,7 +378,7 @@ fun MusicScreen(
                                 GlassButton(
                                     onClick = { onPlayAll(uiState.visibleTracks, false) },
                                     isSelected = true,
-                                    accentColor = PrismEmerald,
+                                    accentColor = PrismCyan,
                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                                     modifier = Modifier
                                         .weight(1f)
@@ -405,6 +436,9 @@ fun MusicScreen(
                             onClick = { onPlayTrack(track, uiState.visibleTracks) },
                             modifier = Modifier.animateItem()
                         )
+                    }
+                }
+                        }
                     }
                 }
             }
@@ -543,7 +577,7 @@ private fun MusicTopControlBar(
             // Row 1: Unified minimalist "Music" pill (with 1-tap inline search) + detached circular Z-sort badge
             GlassSectionHeaderBar(
                 title = stringResource(R.string.nav_music),
-                accentColor = PrismEmerald,
+                accentColor = PrismCyan,
                 hazeState = hazeState,
                 onActionClick = {
                     onSortMenuOpenChanged(!isSortMenuOpen)
@@ -611,7 +645,7 @@ private fun MusicTopControlBar(
                                     textStyle = MaterialTheme.typography.bodyMedium.copy(
                                         color = if (glassColors.isDark) Color.White else glassColors.textPrimary
                                     ),
-                                    cursorBrush = SolidColor(PrismEmerald),
+                                    cursorBrush = SolidColor(PrismCyan),
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
@@ -646,8 +680,8 @@ private fun MusicTopControlBar(
                 shape = CircleShape,
                 cornerRadiusDp = 24.dp,
                 blurRadius = 20.dp,
-                accentGlowColor = PrismEmerald,
-                shadowElevation = 12.dp,
+                accentGlowColor = null,
+                shadowElevation = 10.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
@@ -658,12 +692,14 @@ private fun MusicTopControlBar(
                         .fillMaxSize()
                         .padding(4.dp)
                 ) {
+                    val density = LocalDensity.current
                     val tabWidth = maxWidth / tabs.size
-                    val offset by animateDpAsState(
-                        targetValue = tabWidth * selectedIdx,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioLowBouncy,
-                            stiffness = Spring.StiffnessMediumLow
+                    val tabWidthPx = with(density) { tabWidth.toPx() }
+                    val gliderTranslationX by animateFloatAsState(
+                        targetValue = tabWidthPx * selectedIdx,
+                        animationSpec = tween(
+                            durationMillis = 480,
+                            easing = GlassGliderEasing
                         ),
                         label = "music_tab_slide"
                     )
@@ -672,13 +708,13 @@ private fun MusicTopControlBar(
                         Brush.verticalGradient(
                             colors = if (glassColors.isDark) {
                                 listOf(
-                                    Color.White.copy(alpha = 0.26f),
-                                    PrismEmerald.copy(alpha = 0.34f)
+                                    Color.White.copy(alpha = 0.22f),
+                                    PrismCyan.copy(alpha = 0.26f)
                                 )
                             } else {
                                 listOf(
                                     Color.White.copy(alpha = 0.96f),
-                                    PrismEmerald.copy(alpha = 0.24f)
+                                    PrismCyan.copy(alpha = 0.18f)
                                 )
                             }
                         )
@@ -686,17 +722,19 @@ private fun MusicTopControlBar(
 
                     Box(
                         modifier = Modifier
-                            .offset(x = offset)
+                            .graphicsLayer {
+                                translationX = gliderTranslationX
+                            }
                             .width(tabWidth)
                             .fillMaxHeight()
                             .clip(CircleShape)
                             .background(pillBrush)
                             .border(
-                                width = 1.dp,
+                                width = 0.75.dp,
                                 brush = Brush.linearGradient(
                                     colors = listOf(
-                                        Color.White.copy(alpha = if (glassColors.isDark) 0.78f else 0.98f),
-                                        PrismEmerald.copy(alpha = 0.42f)
+                                        Color.White.copy(alpha = if (glassColors.isDark) 0.65f else 0.90f),
+                                        PrismCyan.copy(alpha = 0.30f)
                                     )
                                 ),
                                 shape = CircleShape
@@ -710,6 +748,15 @@ private fun MusicTopControlBar(
                         tabs.forEach { tab ->
                             val isSelected = tab == activeTab
                             val interaction = remember { MutableInteractionSource() }
+                            val tabLabelColor by animateColorAsState(
+                                targetValue = if (isSelected) {
+                                    glassColors.textPrimary
+                                } else {
+                                    glassColors.textPrimary.copy(alpha = 0.62f)
+                                },
+                                animationSpec = tween(durationMillis = 260),
+                                label = "music_tab_label_${tab.name}"
+                            )
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -733,11 +780,7 @@ private fun MusicTopControlBar(
                             ) {
                                 Text(
                                     text = tab.label,
-                                    color = if (isSelected) {
-                                        glassColors.textPrimary
-                                    } else {
-                                        glassColors.textPrimary.copy(alpha = 0.62f)
-                                    },
+                                    color = tabLabelColor,
                                     fontSize = 12.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1,
@@ -867,11 +910,11 @@ private fun MusicTrackRowCard(
         shape = RoundedCornerShape(20.dp),
         cornerRadiusDp = 20.dp,
         overlayTint = if (isCurrent) {
-            PrismEmerald.copy(alpha = if (glassColors.isDark) 0.18f else 0.14f)
+            PrismCyan.copy(alpha = if (glassColors.isDark) 0.16f else 0.12f)
         } else {
             Color.Transparent
         },
-        accentGlowColor = if (isCurrent) PrismEmerald else null,
+        accentGlowColor = null,
         shadowElevation = 0.dp,
         modifier = modifier
             .fillMaxWidth()
@@ -890,7 +933,7 @@ private fun MusicTrackRowCard(
                 albumArtUri = track.albumArtUri,
                 contentDescription = track.title,
                 cornerRadius = 12.dp,
-                accentColor = if (isCurrent) PrismEmerald else PrismCyan,
+                accentColor = PrismCyan,
                 artworkSizePx = 160,
                 modifier = Modifier.size(48.dp)
             )
@@ -903,7 +946,7 @@ private fun MusicTrackRowCard(
                     text = track.title,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
-                    color = if (isCurrent) PrismEmerald else glassColors.textPrimary,
+                    color = if (isCurrent) PrismCyan else glassColors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -920,7 +963,7 @@ private fun MusicTrackRowCard(
                 Icon(
                     imageVector = Icons.Filled.GraphicEq,
                     contentDescription = if (isPlaying) "Playing" else "Paused",
-                    tint = PrismEmerald,
+                    tint = PrismCyan,
                     modifier = Modifier.size(20.dp)
                 )
             }

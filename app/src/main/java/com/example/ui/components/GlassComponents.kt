@@ -125,8 +125,8 @@ fun GlassSurface(
         Modifier.shadow(
             elevation = shadowElevation,
             shape = shape,
-            ambientColor = (accentGlowColor ?: Color.Black).copy(alpha = if (glassColors.isDark) 0.24f else 0.12f),
-            spotColor = Color.Black.copy(alpha = if (glassColors.isDark) 0.36f else 0.15f)
+            ambientColor = Color.Black.copy(alpha = if (glassColors.isDark) 0.28f else 0.10f),
+            spotColor = Color.Black.copy(alpha = if (glassColors.isDark) 0.36f else 0.14f)
         )
     } else {
         Modifier
@@ -199,12 +199,12 @@ fun GlassSurface(
                     )
                 }
 
-                // 2. Hairline specular rim (rgba(255,255,255,0.15) fading to rgba(255,255,255,0.03))
+                // 2. Hairline specular rim (pure optical reflection fading cleanly along surface)
                 val outerRimBrush = Brush.linearGradient(
                     colorStops = arrayOf(
                         0.0f to Color.White.copy(alpha = if (glassColors.isDark) 0.16f else 0.85f),
-                        0.5f to (accentGlowColor?.copy(alpha = 0.25f) ?: Color.White.copy(alpha = if (glassColors.isDark) 0.08f else 0.40f)),
-                        1.0f to Color.White.copy(alpha = if (glassColors.isDark) 0.03f else 0.20f)
+                        0.5f to Color.White.copy(alpha = if (glassColors.isDark) 0.07f else 0.40f),
+                        1.0f to Color.White.copy(alpha = if (glassColors.isDark) 0.02f else 0.15f)
                     ),
                     start = Offset(0f, 0f),
                     end = Offset(size.width, size.height)
@@ -452,7 +452,8 @@ fun GlassPillBadge(
             text = text,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontSize = 11.sp,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium,
+                fontFeatureSettings = "tnum"
             ),
             color = accentColor ?: glassColors.textSecondary,
             maxLines = 1,

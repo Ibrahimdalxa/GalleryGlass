@@ -11,11 +11,15 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -132,28 +136,28 @@ fun GlassbookApp(
                 label = "Videos",
                 selectedIcon = Icons.Filled.VideoLibrary,
                 unselectedIcon = Icons.Outlined.VideoLibrary,
-                accentColor = PrismAmber
+                accentColor = PrismCyan
             ),
             GlassTabItem(
                 route = GlassbookDestinations.ALBUMS,
                 label = "Albums",
                 selectedIcon = Icons.Filled.Collections,
                 unselectedIcon = Icons.Outlined.Collections,
-                accentColor = PrismViolet
+                accentColor = PrismCyan
             ),
             GlassTabItem(
                 route = GlassbookDestinations.FAVORITES,
                 label = "Favorites",
                 selectedIcon = Icons.Filled.Favorite,
                 unselectedIcon = Icons.Outlined.FavoriteBorder,
-                accentColor = PrismRose
+                accentColor = PrismCyan
             ),
             GlassTabItem(
                 route = GlassbookDestinations.MUSIC,
                 label = "Music",
                 selectedIcon = Icons.Filled.MusicNote,
                 unselectedIcon = Icons.Outlined.MusicNote,
-                accentColor = PrismEmerald
+                accentColor = PrismCyan
             )
         )
     }
@@ -256,9 +260,49 @@ fun GlassbookApp(
                 isDark = glassColors.isDark,
                 modifier = Modifier.fillMaxSize()
             )
+            val tabOrder = remember(tabItems) {
+                tabItems.mapIndexed { idx, tab -> tab.route to idx }.toMap()
+            }
+            val smoothTabEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
             NavHost(
                 navController = navController,
                 startDestination = GlassbookDestinations.PHOTOS,
+                enterTransition = {
+                    val fromIdx = tabOrder[initialState.destination.route] ?: 0
+                    val toIdx = tabOrder[targetState.destination.route] ?: 0
+                    val dir = if (toIdx >= fromIdx) 1 else -1
+                    slideInHorizontally(
+                        animationSpec = tween(durationMillis = 260, easing = smoothTabEase),
+                        initialOffsetX = { fullWidth -> dir * (fullWidth / 14) }
+                    ) + fadeIn(animationSpec = tween(durationMillis = 210))
+                },
+                exitTransition = {
+                    val fromIdx = tabOrder[initialState.destination.route] ?: 0
+                    val toIdx = tabOrder[targetState.destination.route] ?: 0
+                    val dir = if (toIdx >= fromIdx) 1 else -1
+                    slideOutHorizontally(
+                        animationSpec = tween(durationMillis = 240, easing = smoothTabEase),
+                        targetOffsetX = { fullWidth -> -dir * (fullWidth / 16) }
+                    ) + fadeOut(animationSpec = tween(durationMillis = 170))
+                },
+                popEnterTransition = {
+                    val fromIdx = tabOrder[initialState.destination.route] ?: 0
+                    val toIdx = tabOrder[targetState.destination.route] ?: 0
+                    val dir = if (toIdx >= fromIdx) 1 else -1
+                    slideInHorizontally(
+                        animationSpec = tween(durationMillis = 260, easing = smoothTabEase),
+                        initialOffsetX = { fullWidth -> dir * (fullWidth / 14) }
+                    ) + fadeIn(animationSpec = tween(durationMillis = 210))
+                },
+                popExitTransition = {
+                    val fromIdx = tabOrder[initialState.destination.route] ?: 0
+                    val toIdx = tabOrder[targetState.destination.route] ?: 0
+                    val dir = if (toIdx >= fromIdx) 1 else -1
+                    slideOutHorizontally(
+                        animationSpec = tween(durationMillis = 240, easing = smoothTabEase),
+                        targetOffsetX = { fullWidth -> -dir * (fullWidth / 16) }
+                    ) + fadeOut(animationSpec = tween(durationMillis = 170))
+                },
                 modifier = Modifier.fillMaxSize()
             ) {
                 composable(route = GlassbookDestinations.PHOTOS) {
@@ -540,7 +584,9 @@ fun GlassbookApp(
                             }
                         }
                     } else {
-                        viewModel.openAlbum(null)
+                        if (uiState.selectedAlbumId != null) {
+                            viewModel.openAlbum(null)
+                        }
                         navController.navigate(item.route) {
                             popUpTo(navController.graph.findStartDestination().id) {
                                 saveState = true
@@ -649,8 +695,8 @@ private fun AppAmbientBackdrop(
             .drawWithCache {
             val primaryBrush = Brush.radialGradient(
                 colorStops = arrayOf(
-                    0.0f to ambientGlowPrimary.copy(alpha = if (isDark) 0.24f else 0.14f),
-                    0.5f to ambientGlowPrimary.copy(alpha = if (isDark) 0.10f else 0.06f),
+                    0.0f to ambientGlowPrimary.copy(alpha = if (isDark) 0.09f else 0.06f),
+                    0.5f to ambientGlowPrimary.copy(alpha = if (isDark) 0.04f else 0.02f),
                     1.0f to Color.Transparent
                 ),
                 center = Offset(size.width * 0.18f, size.height * 0.14f),
@@ -658,8 +704,8 @@ private fun AppAmbientBackdrop(
             )
             val secondaryBrush = Brush.radialGradient(
                 colorStops = arrayOf(
-                    0.0f to ambientGlowSecondary.copy(alpha = if (isDark) 0.20f else 0.12f),
-                    0.5f to ambientGlowSecondary.copy(alpha = if (isDark) 0.08f else 0.05f),
+                    0.0f to ambientGlowSecondary.copy(alpha = if (isDark) 0.08f else 0.05f),
+                    0.5f to ambientGlowSecondary.copy(alpha = if (isDark) 0.03f else 0.02f),
                     1.0f to Color.Transparent
                 ),
                 center = Offset(size.width * 0.85f, size.height * 0.82f),
