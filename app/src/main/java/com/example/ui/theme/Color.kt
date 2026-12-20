@@ -2,31 +2,38 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Authentic Apple visionOS / iOS Frosted Glass Palette
-val DeepObsidian = Color(0xFF04060B)
-val DeepSlate = Color(0xFF0A0E17)
-val GlassSurfaceDark = Color(0x12FFFFFF) // ~7% translucent white tint
-val GlassHighlightDark = Color(0x33FFFFFF)
-val GlassBorderTopLeftDark = Color(0x28FFFFFF) // Hairline specular top-left
-val GlassBorderBottomRightDark = Color(0x0AFFFFFF) // Hairline specular bottom-right
+// Native Android Gallery Palette (Dark Mode: True Black + Neutral Grays)
+val DeepObsidian = Color(0xFF000000)
+val DeepSlate = Color(0xFF121212)
+val NeutralSurfaceDark = Color(0xFF1E1E1E)
+val GlassSurfaceDark = Color(0xFF1E1E1E)
+val GlassHighlightDark = Color(0x14FFFFFF)
+val GlassBorderTopLeftDark = Color(0x1FFFFFFF)
+val GlassBorderBottomRightDark = Color(0x1FFFFFFF)
 
-// Crisp Alabaster Light Palette for Apple-inspired Frosted Glass
-val CrispAlabaster = Color(0xFFF4F7FD)
-val SoftPorcelain = Color(0xFFE9EEF9)
-val GlassSurfaceLight = Color(0x99FFFFFF) // ~60% translucent white tint
-val GlassHighlightLight = Color(0xB3FFFFFF)
-val GlassBorderTopLeftLight = Color(0xCCFFFFFF)
-val GlassBorderBottomRightLight = Color(0x3394A3B8)
+// Native Android Gallery Palette (Light Mode: Crisp White + Soft Gray)
+val CrispAlabaster = Color(0xFFFFFFFF)
+val SoftPorcelain = Color(0xFFF2F2F2)
+val NeutralSurfaceLight = Color(0xFFF2F2F2)
+val GlassSurfaceLight = Color(0xFFF2F2F2)
+val GlassHighlightLight = Color(0x14000000)
+val GlassBorderTopLeftLight = Color(0x1A000000)
+val GlassBorderBottomRightLight = Color(0x1A000000)
 
-// Accent & Prism Colors
-val PrismCyan = Color(0xFF38BDF8)
-val PrismViolet = Color(0xFFA855F7)
-val PrismRose = Color(0xFFF43F5E)
-val PrismEmerald = Color(0xFF10B981)
-val PrismAmber = Color(0xFFF59E0B)
+// Single Restrained Muted Accent (no neon cyan, purple, or rainbow gradients)
+val NativeAccentDark = Color(0xFF6FA4DC)
+val NativeAccentLight = Color(0xFF1A73E8)
+val MutedDestructive = Color(0xFFD96A6A)
 
-// Text & Icon Colors
-val TextPrimaryDark = Color(0xFFF8FAFC)
-val TextSecondaryDark = Color(0xFFA5B4C8)
-val TextPrimaryLight = Color(0xFF0F172A)
-val TextSecondaryLight = Color(0xFF475569)
+// Legacy token names preserved for compatibility, mapped strictly to the restrained palette
+val PrismCyan = NativeAccentDark
+val PrismViolet = Color(0xFF8A94A6)
+val PrismRose = MutedDestructive
+val PrismEmerald = NativeAccentDark
+val PrismAmber = Color(0xFF9CA3AF)
+
+// Crisp Neutral Text & Icon Colors
+val TextPrimaryDark = Color(0xFFF5F5F5)
+val TextSecondaryDark = Color(0xFF9E9E9E)
+val TextPrimaryLight = Color(0xFF111111)
+val TextSecondaryLight = Color(0xFF5F6368)

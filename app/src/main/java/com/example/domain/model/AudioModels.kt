@@ -38,27 +38,29 @@ data class AudioTrack(
     val folderName: String,
     val mimeType: String
 ) {
-    val displayArtist: String
-        get() = artist.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
+    val displayArtist: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        artist.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
             ?: "Unknown Artist"
+    }
 
-    val displayAlbum: String
-        get() = album.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
+    val displayAlbum: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        album.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
             ?: "Unknown Album"
+    }
 
-    val formattedDuration: String
-        get() = formatAudioDuration(durationMs)
+    val formattedDuration: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        formatAudioDuration(durationMs)
+    }
 
-    val formattedSize: String
-        get() {
-            val kb = sizeBytes / 1024.0
-            val mb = kb / 1024.0
-            return if (mb >= 1.0) {
-                String.format(Locale.US, "%.1f MB", mb)
-            } else {
-                String.format(Locale.US, "%.0f KB", kb.coerceAtLeast(1.0))
-            }
+    val formattedSize: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val kb = sizeBytes / 1024.0
+        val mb = kb / 1024.0
+        if (mb >= 1.0) {
+            String.format(Locale.US, "%.1f MB", mb)
+        } else {
+            String.format(Locale.US, "%.0f KB", kb.coerceAtLeast(1.0))
         }
+    }
 }
 
 @Immutable
@@ -69,8 +71,9 @@ data class MusicGroup(
     val coverArtUri: String?,
     val tracks: List<AudioTrack>
 ) {
-    val trackCountText: String
-        get() = "${tracks.size} ${if (tracks.size == 1) "track" else "tracks"}"
+    val trackCountText: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        "${tracks.size} ${if (tracks.size == 1) "track" else "tracks"}"
+    }
 }
 
 fun formatAudioDuration(durationMs: Long): String {

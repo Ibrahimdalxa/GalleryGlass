@@ -91,158 +91,106 @@ fun GlassSectionHeaderBar(
     customPillContent: (@Composable BoxScope.() -> Unit)? = null
 ) {
     val glassColors = LocalGlassColors.current
+    val barBg = if (glassColors.isDark) Color(0xFF000000) else Color(0xFFFFFFFF)
+    val dividerColor = if (glassColors.isDark) Color(0x1AFFFFFF) else Color(0x14000000)
+    val resolvedActionTint = if (isActionActive) accentColor else glassColors.textPrimary
 
-    // Refined frosted silver-slate tint in dark mode and soft translucent mist in light mode
-    // so both the crisp title and the bold geometric action glyph hold strong AA+ contrast
-    // while preserving live Liquid Glass backdrop blur behind scrolling media.
-    val capsuleTint = if (glassColors.isDark) {
-        Color.White.copy(alpha = 0.08f)
-    } else {
-        Color.White.copy(alpha = 0.70f)
-    }
-    val actionGlyphDefaultColor = if (glassColors.isDark) {
-        Color.White.copy(alpha = 0.85f)
-    } else {
-        Color(0xFF0F172A)
-    }
-    val resolvedActionGlyphColor by animateColorAsState(
-        targetValue = if (isActionActive) accentColor else actionGlyphDefaultColor,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "header_action_glyph_color"
-    )
-
-    val actionInteraction = remember { MutableInteractionSource() }
-    val isActionPressed by actionInteraction.collectIsPressedAsState()
-    val actionScale by animateFloatAsState(
-        targetValue = if (isActionPressed) 0.92f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "header_action_scale"
-    )
-
-    Row(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .graphicsLayer {
-                // Dedicated hardware compositing layer (translateZ(0) / will-change)
-                clip = false
-            },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+            .background(barBg)
     ) {
-        val pillSurface: @Composable BoxScope.() -> Unit = {
-            GlassSurface(
-                hazeState = hazeState,
-                shape = CircleShape,
-                cornerRadiusDp = 26.dp,
-                blurRadius = 16.dp,
-                tintOverride = capsuleTint,
-                shadowElevation = 14.dp,
-                accentGlowColor = accentColor,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .clip(CircleShape)
-                    .then(
-                        if (onHeaderClick != null) {
-                            Modifier.clickable(
-                                indication = LocalIndication.current,
-                                interactionSource = remember { MutableInteractionSource() },
-                                onClick = onHeaderClick
-                            )
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .then(if (headerTestTag != null) Modifier.testTag(headerTestTag) else Modifier)
-            ) {
-                if (customPillContent != null) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            if (customPillContent != null) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                        .then(if (headerTestTag != null) Modifier.testTag(headerTestTag) else Modifier),
+                    contentAlignment = Alignment.CenterStart
+                ) {
                     customPillContent()
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(start = 22.dp, end = if (trailingPillContent != null) 10.dp else 20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = title,
-                            fontFamily = SpaceGroteskFontFamily,
-                            fontSize = 22.sp,
-                            lineHeight = 26.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.2).sp,
-                            color = if (glassColors.isDark) Color(0xFFFDF8F8) else glassColors.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(
+                            if (onHeaderClick != null) {
+                                Modifier.clickable(
+                                    indication = LocalIndication.current,
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    onClick = onHeaderClick
+                                )
+                            } else {
+                                Modifier
+                            }
                         )
-                        if (trailingPillContent != null) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                content = trailingPillContent
-                            )
-                        }
+                        .then(if (headerTestTag != null) Modifier.testTag(headerTestTag) else Modifier),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = title,
+                        fontFamily = SpaceGroteskFontFamily,
+                        fontSize = 21.sp,
+                        lineHeight = 26.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.2).sp,
+                        color = glassColors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (trailingPillContent != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            content = trailingPillContent
+                        )
                     }
                 }
             }
-        }
 
-        Box(
-            modifier = Modifier.weight(1f),
-            content = pillSurface
-        )
-
-        GlassSurface(
-            hazeState = hazeState,
-            shape = CircleShape,
-            cornerRadiusDp = 26.dp,
-            blurRadius = 16.dp,
-            tintOverride = capsuleTint,
-            overlayTint = if (isActionActive) {
-                accentColor.copy(alpha = if (glassColors.isDark) 0.24f else 0.16f)
-            } else {
-                Color.Transparent
-            },
-            shadowElevation = 14.dp,
-            accentGlowColor = if (isActionActive) accentColor else null,
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(52.dp)
-                .graphicsLayer {
-                    scaleX = actionScale
-                    scaleY = actionScale
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .semantics {
+                        contentDescription = actionContentDescription
+                        role = Role.Button
+                    }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = LocalIndication.current,
+                        onClick = onActionClick
+                    )
+                    .then(if (actionTestTag != null) Modifier.testTag(actionTestTag) else Modifier),
+                contentAlignment = Alignment.Center
+            ) {
+                if (actionIcon != null) {
+                    Icon(
+                        imageVector = actionIcon,
+                        contentDescription = null,
+                        tint = resolvedActionTint,
+                        modifier = Modifier.size(22.dp)
+                    )
+                } else {
+                    ThreeVerticalDotsGlyph(
+                        color = resolvedActionTint,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
-                .clip(CircleShape)
-                .semantics {
-                    contentDescription = actionContentDescription
-                    role = Role.Button
-                }
-                .clickable(
-                    interactionSource = actionInteraction,
-                    indication = LocalIndication.current,
-                    onClick = onActionClick
-                )
-                .then(if (actionTestTag != null) Modifier.testTag(actionTestTag) else Modifier)
-        ) {
-            if (actionIcon != null) {
-                Icon(
-                    imageVector = actionIcon,
-                    contentDescription = null,
-                    tint = resolvedActionGlyphColor,
-                    modifier = Modifier.size(22.dp)
-                )
-            } else {
-                ThreeVerticalDotsGlyph(
-                    color = resolvedActionGlyphColor,
-                    modifier = Modifier.size(22.dp)
-                )
             }
         }
+        HorizontalDivider(thickness = 0.5.dp, color = dividerColor)
     }
 }
 

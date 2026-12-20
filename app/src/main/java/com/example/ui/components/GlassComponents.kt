@@ -95,23 +95,21 @@ fun GlassSurface(
     val supportsRealBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hazeState != null
     val overlayTintState = rememberUpdatedState(overlayTint)
 
-    val stableBlurTint = when {
-        tintOverride != null && supportsRealBlur -> Color.Transparent
+    val resolvedFill = when {
         tintOverride != null -> tintOverride
-        supportsRealBlur -> glassColors.glassTint
+        supportsRealBlur -> glassColors.glassTint.copy(alpha = if (glassColors.isDark) 0.88f else 0.92f)
         else -> glassColors.glassStrongTint
     }
 
-    // Keep HazeStyle completely stable (noiseFactor = 0f eliminates grain shimmer/jitter)
-    val hazeStyle = remember(stableBlurTint, blurRadius) {
+    val hazeStyle = remember(resolvedFill, blurRadius) {
         HazeStyle(
-            tint = stableBlurTint,
+            tint = Color.Transparent,
             blurRadius = blurRadius,
             noiseFactor = 0f
         )
     }
 
-    val blurModifier = if (hazeState != null) {
+    val blurModifier = if (hazeState != null && supportsRealBlur) {
         Modifier.hazeChild(
             state = hazeState,
             shape = shape,
@@ -123,13 +121,19 @@ fun GlassSurface(
 
     val shadowModifier = if (shadowElevation > 0.dp) {
         Modifier.shadow(
-            elevation = shadowElevation,
+            elevation = shadowElevation.coerceAtMost(2.dp),
             shape = shape,
-            ambientColor = Color.Black.copy(alpha = if (glassColors.isDark) 0.28f else 0.10f),
-            spotColor = Color.Black.copy(alpha = if (glassColors.isDark) 0.36f else 0.14f)
+            ambientColor = Color.Black.copy(alpha = if (glassColors.isDark) 0.16f else 0.06f),
+            spotColor = Color.Black.copy(alpha = if (glassColors.isDark) 0.18f else 0.08f)
         )
     } else {
         Modifier
+    }
+
+    val subtleBorderColor = if (glassColors.isDark) {
+        Color.White.copy(alpha = 0.09f)
+    } else {
+        Color.Black.copy(alpha = 0.08f)
     }
 
     Box(
@@ -141,104 +145,17 @@ fun GlassSurface(
                 val maxPossibleRadius = min(size.width, size.height) * 0.5f
                 val cornerPx = min(cornerRadiusDp.toPx(), maxPossibleRadius).coerceAtLeast(0f)
                 val cornerRadius = CornerRadius(cornerPx, cornerPx)
-                val strokePx = borderWidth.toPx()
+                val strokePx = if (borderWidth > 0.dp) min(borderWidth.toPx(), 0.75.dp.toPx()) else 0f
                 val halfStroke = strokePx * 0.5f
-
-                // 1. Authentic visionOS subtle translucent fill (or explicit dark frosted tintOverride)
-                val lensFillBrush = if (glassColors.isDark) {
-                    if (tintOverride != null) {
-                        val topSheen = Color(
-                            red = tintOverride.red + (1f - tintOverride.red) * 0.04f,
-                            green = tintOverride.green + (1f - tintOverride.green) * 0.04f,
-                            blue = tintOverride.blue + (1f - tintOverride.blue) * 0.04f,
-                            alpha = tintOverride.alpha
-                        )
-                        Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.0f to topSheen,
-                                0.28f to tintOverride,
-                                1.0f to tintOverride
-                            ),
-                            startY = 0f,
-                            endY = size.height
-                        )
-                    } else {
-                        val topSheen = Color.White.copy(alpha = if (supportsRealBlur) 0.08f else 0.12f)
-                        val centerLens = if (supportsRealBlur) {
-                            Color(0x0E0B1324)
-                        } else {
-                            stableBlurTint
-                        }
-                        val bottomBounce = (accentGlowColor ?: Color.White).copy(
-                            alpha = if (supportsRealBlur) 0.04f else 0.08f
-                        )
-                        Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.0f to topSheen,
-                                0.35f to centerLens,
-                                1.0f to bottomBounce
-                            ),
-                            startY = 0f,
-                            endY = size.height
-                        )
-                    }
-                } else {
-                    val topSheen = Color.White.copy(alpha = if (supportsRealBlur) 0.70f else 0.90f)
-                    val centerLens = Color.White.copy(alpha = if (supportsRealBlur) 0.35f else 0.75f)
-                    val bottomBounce = (accentGlowColor ?: Color(0xFFE2E8F0)).copy(
-                        alpha = if (supportsRealBlur) 0.20f else 0.40f
-                    )
-                    Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.0f to topSheen,
-                            0.4f to centerLens,
-                            1.0f to bottomBounce
-                        ),
-                        startY = 0f,
-                        endY = size.height
-                    )
-                }
-
-                // 2. Hairline specular rim (pure optical reflection fading cleanly along surface)
-                val outerRimBrush = Brush.linearGradient(
-                    colorStops = arrayOf(
-                        0.0f to Color.White.copy(alpha = if (glassColors.isDark) 0.16f else 0.85f),
-                        0.5f to Color.White.copy(alpha = if (glassColors.isDark) 0.07f else 0.40f),
-                        1.0f to Color.White.copy(alpha = if (glassColors.isDark) 0.02f else 0.15f)
-                    ),
-                    start = Offset(0f, 0f),
-                    end = Offset(size.width, size.height)
-                )
-
-                // 3. Soft recessed top-meniscus inner highlight (simulates curved liquid glass thickness)
-                val innerMeniscusBrush = Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.0f to glassColors.innerHighlight,
-                        0.34f to glassColors.innerHighlight.copy(alpha = 0.08f),
-                        0.55f to Color.Transparent
-                    ),
-                    startY = 0f,
-                    endY = size.height
-                )
-
-                val innerInset = strokePx + 0.6.dp.toPx()
-                val innerRadiusPx = (cornerPx - innerInset).coerceAtLeast(0f)
-                val innerCornerRadius = CornerRadius(innerRadiusPx, innerRadiusPx)
-                val innerSize = Size(
-                    width = (size.width - innerInset * 2f).coerceAtLeast(0f),
-                    height = (size.height - innerInset * 2f).coerceAtLeast(0f)
-                )
                 val outerSize = Size(
                     width = (size.width - strokePx).coerceAtLeast(0f),
                     height = (size.height - strokePx).coerceAtLeast(0f)
                 )
-                val innerStroke = Stroke(width = 1.dp.toPx())
                 val outerStroke = Stroke(width = strokePx)
 
                 onDrawWithContent {
-                    // Base optical refraction tint
                     drawRoundRect(
-                        brush = lensFillBrush,
+                        color = resolvedFill,
                         cornerRadius = cornerRadius
                     )
                     val currentOverlay = overlayTintState.value
@@ -248,25 +165,10 @@ fun GlassSurface(
                             cornerRadius = cornerRadius
                         )
                     }
-
-                    // Foreground content inside the glass vessel
                     drawContent()
-
-                    // Soft recessed liquid glass meniscus sheen along the top interior arc
-                    if (innerSize.width > 0f && innerSize.height > 0f) {
-                        drawRoundRect(
-                            brush = innerMeniscusBrush,
-                            topLeft = Offset(innerInset, innerInset),
-                            size = innerSize,
-                            cornerRadius = innerCornerRadius,
-                            style = innerStroke
-                        )
-                    }
-
-                    // Crisp outer specular rim catchlight
                     if (strokePx > 0f && outerSize.width > 0f && outerSize.height > 0f) {
                         drawRoundRect(
-                            brush = outerRimBrush,
+                            color = subtleBorderColor,
                             topLeft = Offset(halfStroke, halfStroke),
                             size = outerSize,
                             cornerRadius = cornerRadius,
@@ -302,46 +204,17 @@ fun GlassButton(
     content: @Composable RowScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
     val glassColors = LocalGlassColors.current
-
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.95f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "glass_button_scale"
-    )
-
-    val brightnessOverlayAlpha by animateFloatAsState(
-        targetValue = when {
-            isPressed && enabled -> 0.22f
-            isSelected -> 0.12f
-            else -> 0f
-        },
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "glass_button_brightness"
-    )
-
-    // Animated selection tint is applied via lightweight overlayTint, NOT HazeStyle.tint,
-    // so tapping/selecting never rebuilds the GPU RenderEffect!
-    val dynamicOverlayTint by animateColorAsState(
-        targetValue = if (isSelected) {
-            accentColor.copy(alpha = if (glassColors.isDark) 0.28f else 0.20f)
-        } else {
-            Color.Transparent
-        },
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "glass_button_overlay_tint"
-    )
+    val resolvedOverlay = if (isSelected) {
+        accentColor.copy(alpha = if (glassColors.isDark) 0.22f else 0.14f)
+    } else {
+        Color.Transparent
+    }
 
     GlassSurface(
         modifier = modifier
             .then(if (enforceMinTouchTarget) Modifier.minimumInteractiveComponentSize() else Modifier)
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
                 alpha = if (enabled) 1f else 0.48f
             }
             .clip(shape)
@@ -352,23 +225,15 @@ fun GlassButton(
                 role = Role.Button,
                 onClick = onClick
             ),
-        hazeState = hazeState,
+        hazeState = null,
         shape = shape,
-        cornerRadiusDp = 28.dp,
-        overlayTint = dynamicOverlayTint,
-        accentGlowColor = if (isSelected || isPressed) accentColor else null,
-        shadowElevation = if (hazeState != null) (if (isSelected) 10.dp else 6.dp) else 0.dp,
+        cornerRadiusDp = 10.dp,
+        overlayTint = resolvedOverlay,
+        accentGlowColor = null,
+        shadowElevation = 0.dp,
+        borderWidth = if (isSelected) 0.dp else 0.5.dp,
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .drawBehind {
-                    if (brightnessOverlayAlpha > 0.001f) {
-                        drawRect(Color.White.copy(alpha = brightnessOverlayAlpha))
-                    }
-                }
-        )
         Row(
             modifier = Modifier.padding(contentPadding),
             verticalAlignment = Alignment.CenterVertically,
@@ -429,33 +294,18 @@ fun GlassPillBadge(
     accentColor: Color? = null
 ) {
     val glassColors = LocalGlassColors.current
-    val fillBg = if (glassColors.isDark) {
-        Color.White.copy(alpha = 0.06f)
-    } else {
-        Color(0x140F172A)
-    }
-    val hairlineBorder = if (glassColors.isDark) {
-        Color.White.copy(alpha = 0.12f)
-    } else {
-        Color(0x240F172A)
-    }
-
     Box(
-        modifier = modifier
-            .clip(CircleShape)
-            .background(fillBg)
-            .border(width = 0.5.dp, color = hairlineBorder, shape = CircleShape)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+        modifier = modifier,
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Normal,
                 fontFeatureSettings = "tnum"
             ),
-            color = accentColor ?: glassColors.textSecondary,
+            color = glassColors.textSecondary,
             maxLines = 1,
             softWrap = false
         )

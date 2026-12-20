@@ -96,7 +96,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
 import coil.request.ImageRequest
+import coil.size.Precision
 import com.example.domain.model.AudioTrack
 import com.example.domain.model.MusicRepeatMode
 import com.example.domain.model.formatAudioDuration
@@ -123,6 +125,7 @@ fun MusicArtworkCard(
     cornerRadius: Dp = 14.dp,
     accentColor: Color = PrismEmerald,
     artworkSizePx: Int = 256,
+    enableCrossfade: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -140,12 +143,20 @@ fun MusicArtworkCard(
     ) {
         MusicArtworkPlaceholder(accentColor = accentColor)
         if (!albumArtUri.isNullOrBlank()) {
-            val request = remember(albumArtUri, artworkSizePx) {
+            val cacheKey = remember(albumArtUri, artworkSizePx) {
+                "art_${albumArtUri}_${artworkSizePx}"
+            }
+            val request = remember(albumArtUri, artworkSizePx, enableCrossfade, cacheKey) {
                 ImageRequest.Builder(context)
                     .data(Uri.parse(albumArtUri))
-                    .size(artworkSizePx)
+                    .size(artworkSizePx, artworkSizePx)
+                    .precision(Precision.INEXACT)
                     .bitmapConfig(Bitmap.Config.RGB_565)
-                    .crossfade(artworkSizePx >= 400)
+                    .crossfade(enableCrossfade)
+                    .memoryCachePolicy(CachePolicy.ENABLED)
+                    .diskCachePolicy(CachePolicy.ENABLED)
+                    .memoryCacheKey(cacheKey)
+                    .diskCacheKey(cacheKey)
                     .build()
             }
             AsyncImage(
@@ -204,10 +215,10 @@ fun MusicMiniPlayerBar(
     val glassColors = LocalGlassColors.current
 
     GlassSurface(
-        hazeState = hazeState,
+        hazeState = null,
         shape = RoundedCornerShape(26.dp),
         cornerRadiusDp = 26.dp,
-        blurRadius = 20.dp,
+        tintOverride = if (glassColors.isDark) Color(0xDE0E121B) else Color(0xEBF6F8FC),
         accentGlowColor = PrismEmerald,
         shadowElevation = 16.dp,
         modifier = modifier
@@ -561,6 +572,14 @@ fun MusicNowPlayingSheet(
                                     color = glassColors.textPrimary,
                                     modifier = Modifier.padding(bottom = 10.dp, start = 4.dp)
                                 )
+                                val queueKeys = remember(queue) {
+                                    val counts = HashMap<Long, Int>(queue.size)
+                                    queue.map { item ->
+                                        val occurrence = (counts[item.id] ?: 0) + 1
+                                        counts[item.id] = occurrence
+                                        if (occurrence == 1) item.id.toString() else "${item.id}#$occurrence"
+                                    }
+                                }
                                 LazyColumn(
                                     modifier = Modifier.fillMaxSize(),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -568,7 +587,7 @@ fun MusicNowPlayingSheet(
                                 ) {
                                     itemsIndexed(
                                         items = queue,
-                                        key = { index, item -> "${index}_${item.id}" },
+                                        key = { idx, _ -> queueKeys[idx] },
                                         contentType = { _, _ -> "queue_item" }
                                     ) { idx, queueItem ->
                                         val isCurrent = idx == currentQueueIndex

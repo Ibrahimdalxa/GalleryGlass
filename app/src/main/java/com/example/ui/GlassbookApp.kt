@@ -254,55 +254,13 @@ fun GlassbookApp(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
         ) {
-            AppAmbientBackdrop(
-                dominant = uiState.currentPalette.dominant,
-                vibrant = uiState.currentPalette.vibrant,
-                isDark = glassColors.isDark,
-                modifier = Modifier.fillMaxSize()
-            )
-            val tabOrder = remember(tabItems) {
-                tabItems.mapIndexed { idx, tab -> tab.route to idx }.toMap()
-            }
-            val smoothTabEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
             NavHost(
                 navController = navController,
                 startDestination = GlassbookDestinations.PHOTOS,
-                enterTransition = {
-                    val fromIdx = tabOrder[initialState.destination.route] ?: 0
-                    val toIdx = tabOrder[targetState.destination.route] ?: 0
-                    val dir = if (toIdx >= fromIdx) 1 else -1
-                    slideInHorizontally(
-                        animationSpec = tween(durationMillis = 260, easing = smoothTabEase),
-                        initialOffsetX = { fullWidth -> dir * (fullWidth / 14) }
-                    ) + fadeIn(animationSpec = tween(durationMillis = 210))
-                },
-                exitTransition = {
-                    val fromIdx = tabOrder[initialState.destination.route] ?: 0
-                    val toIdx = tabOrder[targetState.destination.route] ?: 0
-                    val dir = if (toIdx >= fromIdx) 1 else -1
-                    slideOutHorizontally(
-                        animationSpec = tween(durationMillis = 240, easing = smoothTabEase),
-                        targetOffsetX = { fullWidth -> -dir * (fullWidth / 16) }
-                    ) + fadeOut(animationSpec = tween(durationMillis = 170))
-                },
-                popEnterTransition = {
-                    val fromIdx = tabOrder[initialState.destination.route] ?: 0
-                    val toIdx = tabOrder[targetState.destination.route] ?: 0
-                    val dir = if (toIdx >= fromIdx) 1 else -1
-                    slideInHorizontally(
-                        animationSpec = tween(durationMillis = 260, easing = smoothTabEase),
-                        initialOffsetX = { fullWidth -> dir * (fullWidth / 14) }
-                    ) + fadeIn(animationSpec = tween(durationMillis = 210))
-                },
-                popExitTransition = {
-                    val fromIdx = tabOrder[initialState.destination.route] ?: 0
-                    val toIdx = tabOrder[targetState.destination.route] ?: 0
-                    val dir = if (toIdx >= fromIdx) 1 else -1
-                    slideOutHorizontally(
-                        animationSpec = tween(durationMillis = 240, easing = smoothTabEase),
-                        targetOffsetX = { fullWidth -> -dir * (fullWidth / 16) }
-                    ) + fadeOut(animationSpec = tween(durationMillis = 170))
-                },
+                enterTransition = { fadeIn(animationSpec = tween(durationMillis = 90)) },
+                exitTransition = { fadeOut(animationSpec = tween(durationMillis = 70)) },
+                popEnterTransition = { fadeIn(animationSpec = tween(durationMillis = 90)) },
+                popExitTransition = { fadeOut(animationSpec = tween(durationMillis = 70)) },
                 modifier = Modifier.fillMaxSize()
             ) {
                 composable(route = GlassbookDestinations.PHOTOS) {
@@ -314,6 +272,7 @@ fun GlassbookApp(
                         if (showGrid) {
                             TimelineScreen(
                                 dateGroupedPhotos = uiState.photosDateGrouped,
+                                dateSectionCounts = uiState.photosDateSectionCounts,
                                 sortedFlatPhotos = uiState.photosSortedFlat,
                                 mediaFilter = MediaFilter.PHOTOS,
                                 mediaSortOption = uiState.mediaSortOption,
@@ -356,6 +315,7 @@ fun GlassbookApp(
                         if (showGrid) {
                             TimelineScreen(
                                 dateGroupedPhotos = uiState.videosDateGrouped,
+                                dateSectionCounts = uiState.videosDateSectionCounts,
                                 sortedFlatPhotos = uiState.videosSortedFlat,
                                 mediaFilter = MediaFilter.VIDEOS,
                                 mediaSortOption = uiState.mediaSortOption,
@@ -412,6 +372,7 @@ fun GlassbookApp(
                             } else {
                                 TimelineScreen(
                                     dateGroupedPhotos = uiState.dateGroupedPhotos,
+                                    dateSectionCounts = uiState.dateSectionCounts,
                                     sortedFlatPhotos = uiState.sortedFlatPhotos,
                                     mediaFilter = MediaFilter.ALL,
                                     mediaSortOption = uiState.mediaSortOption,
@@ -456,6 +417,7 @@ fun GlassbookApp(
                         if (showGrid) {
                             TimelineScreen(
                                 dateGroupedPhotos = uiState.dateGroupedPhotos,
+                                dateSectionCounts = uiState.dateSectionCounts,
                                 sortedFlatPhotos = uiState.sortedFlatPhotos,
                                 mediaFilter = MediaFilter.ALL,
                                 mediaSortOption = uiState.mediaSortOption,
@@ -520,8 +482,7 @@ fun GlassbookApp(
             AnimatedContent(
                 targetState = uiState.isViewerOpen,
                 transitionSpec = {
-                    fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) togetherWith
-                        fadeOut(spring(stiffness = Spring.StiffnessMediumLow))
+                    fadeIn(tween(110)) togetherWith fadeOut(tween(90))
                 },
                 label = "viewer_shared_transition"
             ) { isViewerOpen ->

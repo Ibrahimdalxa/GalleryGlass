@@ -5,14 +5,16 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -42,6 +44,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.AutoStories
@@ -57,19 +60,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -79,7 +85,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
 import coil.request.ImageRequest
+import coil.size.Precision
 import com.example.R
 import com.example.domain.model.MediaFilter
 import com.example.domain.model.MediaItem
@@ -91,7 +99,6 @@ import com.example.ui.components.GlassPopupReveal
 import com.example.ui.components.GlassSectionHeaderBar
 import com.example.ui.components.GlassSurface
 import com.example.ui.components.ZMenuBookPageSettingsSection
-import com.example.ui.components.hazeClean
 import com.example.ui.theme.LocalGlassColors
 import com.example.ui.theme.PrismAmber
 import com.example.ui.theme.PrismCyan
@@ -99,10 +106,10 @@ import com.example.ui.theme.PrismRose
 import com.example.ui.viewmodel.PhotoPermissionState
 import dev.chrisbanes.haze.HazeState
 
-private val BannerCardShape = RoundedCornerShape(24.dp)
-private val VideoDurationPillShape = RoundedCornerShape(6.dp)
-private val VideoDurationScrimColor = Color(0xB3070B14)
-private val FavoriteHaloColor = Color(0x73070B14)
+private val BannerCardShape = RoundedCornerShape(10.dp)
+private val VideoDurationPillShape = RoundedCornerShape(4.dp)
+private val VideoDurationScrimColor = Color(0xCC000000)
+private val FavoriteHaloColor = Color(0x99000000)
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -112,6 +119,7 @@ fun TimelineScreen(
     mediaFilter: MediaFilter,
     mediaSortOption: MediaSortOption,
     permissionState: PhotoPermissionState,
+    dateSectionCounts: Map<String, String> = emptyMap(),
     includeCuratedShowcase: Boolean,
     isFavoritesOnly: Boolean,
     selectedAlbumTitle: String?,
@@ -133,17 +141,21 @@ fun TimelineScreen(
     modifier: Modifier = Modifier
 ) {
     val glassColors = LocalGlassColors.current
+    val haptic = LocalHapticFeedback.current
     val isDedicatedMediaSection = !isFavoritesOnly && selectedAlbumTitle == null &&
         (mediaFilter == MediaFilter.PHOTOS || mediaFilter == MediaFilter.VIDEOS)
     val showTopSectionHeader = selectedAlbumTitle == null && (isDedicatedMediaSection || isFavoritesOnly)
-    val sectionAccent = PrismCyan
+    val sectionAccent = MaterialTheme.colorScheme.primary
     val statusBarTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val gridTopPadding = if (showTopSectionHeader) {
-        statusBarTopPadding + 86.dp
+        statusBarTopPadding + 56.dp
     } else {
-        statusBarTopPadding + 12.dp
+        statusBarTopPadding + 8.dp
     }
     var isSortMenuOpen by remember { mutableStateOf(false) }
+    var phoneColumnCount by rememberSaveable { mutableIntStateOf(4) }
+    var selectedKeys by remember { mutableStateOf(setOf<String>()) }
+    val isSelectionMode = selectedKeys.isNotEmpty()
 
     LaunchedEffect(suppressMenus) {
         if (suppressMenus) {
@@ -155,19 +167,20 @@ fun TimelineScreen(
         onDispose { isSortMenuOpen = false }
     }
 
-    val effectiveSortMenuOpen = isSortMenuOpen && !suppressMenus
+    val effectiveSortMenuOpen = isSortMenuOpen && !suppressMenus && !isSelectionMode
 
+    BackHandler(enabled = isSelectionMode) {
+        selectedKeys = emptySet()
+    }
     BackHandler(enabled = showTopSectionHeader && effectiveSortMenuOpen) {
         isSortMenuOpen = false
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        // Dense 4-column classic gallery mosaic on phones (matches reference sketch);
-        // scales cleanly to 6 columns on Medium and 8 columns on Expanded tablets.
         val columnCount = when {
             maxWidth >= 840.dp -> 8
             maxWidth >= 600.dp -> 6
-            else -> 4
+            else -> phoneColumnCount
         }
 
         if (sortedFlatPhotos.isEmpty()) {
@@ -178,9 +191,7 @@ fun TimelineScreen(
                 includeCuratedShowcase = includeCuratedShowcase,
                 onRequestPermission = onRequestPermission,
                 onToggleShowcase = onToggleShowcase,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeClean(state = hazeState)
+                modifier = Modifier.fillMaxSize()
             )
         } else {
             LazyVerticalGrid(
@@ -188,16 +199,44 @@ fun TimelineScreen(
                 state = gridState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .hazeClean(state = hazeState)
+                    .pointerInput(Unit) {
+                        // Two-finger pinch-to-zoom smoothly switches density: 3 <-> 4 <-> 5 columns
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            var pinchAccum = 1f
+                            do {
+                                val event = awaitPointerEvent()
+                                val pressedCount = event.changes.count { it.pressed }
+                                if (pressedCount >= 2) {
+                                    val zoom = event.calculateZoom()
+                                    if (zoom != 1f) {
+                                        pinchAccum *= zoom
+                                        if (pinchAccum < 0.84f && phoneColumnCount < 5) {
+                                            phoneColumnCount += 1
+                                            pinchAccum = 1f
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        } else if (pinchAccum > 1.18f && phoneColumnCount > 3) {
+                                            phoneColumnCount -= 1
+                                            pinchAccum = 1f
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                } else {
+                                    pinchAccum = 1f
+                                }
+                            } while (event.changes.any { it.pressed })
+                        }
+                    }
                     .testTag("timeline_staggered_grid"),
                 contentPadding = PaddingValues(
                     start = 0.dp,
                     end = 0.dp,
                     top = gridTopPadding,
-                    bottom = 132.dp
+                    bottom = 84.dp
                 ),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                horizontalArrangement = Arrangement.spacedBy(1.5.dp),
+                verticalArrangement = Arrangement.spacedBy(1.5.dp)
             ) {
                 if (permissionState != PhotoPermissionState.GRANTED_FULL && !isFavoritesOnly) {
                     item(
@@ -209,9 +248,7 @@ fun TimelineScreen(
                             permissionState = permissionState,
                             accentColor = sectionAccent,
                             onRequestPermission = onRequestPermission,
-                            modifier = Modifier
-                                .animateItem()
-                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                         )
                     }
                 }
@@ -226,7 +263,6 @@ fun TimelineScreen(
                             shape = BannerCardShape,
                             cornerRadiusDp = 24.dp,
                             modifier = Modifier
-                                .animateItem()
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 6.dp)
                         ) {
@@ -270,28 +306,48 @@ fun TimelineScreen(
                             contentType = "date_header",
                             span = { GridItemSpan(maxLineSpan) }
                         ) {
+                            val precomputedCount = dateSectionCounts[dateLabel] ?: ""
                             DateSectionHeader(
                                 dateLabel = dateLabel,
-                                items = sectionItems,
+                                countText = precomputedCount,
+                                itemsFallback = if (precomputedCount.isEmpty()) sectionItems else emptyList(),
                                 accentColor = sectionAccent,
-                                modifier = Modifier
-                                    .animateItem()
-                                    .padding(horizontal = 16.dp)
+                                modifier = Modifier.padding(horizontal = 16.dp)
                             )
                         }
 
                         items(
                             items = sectionItems,
                             key = { item -> item.stableKey },
-                            contentType = { "media_card" }
+                            contentType = { item -> if (item.isVideo) "video" else "photo" }
                         ) { item ->
                             PhotoGridThumbnailCard(
                                 photo = item,
+                                isSelected = selectedKeys.contains(item.stableKey),
+                                isSelectionMode = isSelectionMode,
                                 sharedTransitionScope = sharedTransitionScope,
                                 animatedVisibilityScope = animatedVisibilityScope,
-                                onClick = { onPhotoClick(item) },
-                                onFavoriteClick = { onToggleFavorite(item) },
-                                modifier = Modifier.animateItem()
+                                onClick = {
+                                    if (isSelectionMode) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        selectedKeys = if (selectedKeys.contains(item.stableKey)) {
+                                            selectedKeys - item.stableKey
+                                        } else {
+                                            selectedKeys + item.stableKey
+                                        }
+                                    } else {
+                                        onPhotoClick(item)
+                                    }
+                                },
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    selectedKeys = if (selectedKeys.contains(item.stableKey)) {
+                                        selectedKeys - item.stableKey
+                                    } else {
+                                        selectedKeys + item.stableKey
+                                    }
+                                },
+                                onFavoriteClick = { onToggleFavorite(item) }
                             )
                         }
                     }
@@ -299,15 +355,35 @@ fun TimelineScreen(
                     items(
                         items = sortedFlatPhotos,
                         key = { item -> item.stableKey },
-                        contentType = { "media_card" }
+                        contentType = { item -> if (item.isVideo) "video" else "photo" }
                     ) { item ->
                         PhotoGridThumbnailCard(
                             photo = item,
+                            isSelected = selectedKeys.contains(item.stableKey),
+                            isSelectionMode = isSelectionMode,
                             sharedTransitionScope = sharedTransitionScope,
                             animatedVisibilityScope = animatedVisibilityScope,
-                            onClick = { onPhotoClick(item) },
-                            onFavoriteClick = { onToggleFavorite(item) },
-                            modifier = Modifier.animateItem()
+                            onClick = {
+                                if (isSelectionMode) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    selectedKeys = if (selectedKeys.contains(item.stableKey)) {
+                                        selectedKeys - item.stableKey
+                                    } else {
+                                        selectedKeys + item.stableKey
+                                    }
+                                } else {
+                                    onPhotoClick(item)
+                                }
+                            },
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                selectedKeys = if (selectedKeys.contains(item.stableKey)) {
+                                    selectedKeys - item.stableKey
+                                } else {
+                                    selectedKeys + item.stableKey
+                                }
+                            },
+                            onFavoriteClick = { onToggleFavorite(item) }
                         )
                     }
                 }
@@ -327,7 +403,43 @@ fun TimelineScreen(
             )
         }
 
-        if (showTopSectionHeader) {
+        if (isSelectionMode) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .background(if (glassColors.isDark) Color(0xFF121212) else Color(0xFFF2F2F2))
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .height(56.dp)
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable { selectedKeys = emptySet() }
+                        .testTag("selection_clear_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "Clear selection",
+                        tint = glassColors.textPrimary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Text(
+                    text = "${selectedKeys.size} selected",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = glassColors.textPrimary,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 4.dp)
+                )
+            }
+        } else if (showTopSectionHeader) {
             SectionHeaderAndSortBar(
                 sectionFilter = mediaFilter,
                 isFavoritesOnly = isFavoritesOnly,
@@ -379,7 +491,6 @@ private fun SectionHeaderAndSortBar(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         GlassSectionHeaderBar(
             title = sectionTitle,
@@ -388,7 +499,7 @@ private fun SectionHeaderAndSortBar(
             onActionClick = {
                 onSortMenuOpenChanged(!isSortMenuOpen)
             },
-            actionContentDescription = "View settings and sort $sectionTitle (${selectedSort.label})",
+            actionContentDescription = "Menu",
             isActionActive = isSortMenuOpen,
             headerTestTag = headerTag,
             actionTestTag = "timeline_sort_button",
@@ -398,26 +509,25 @@ private fun SectionHeaderAndSortBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 60.dp)
+                .padding(top = 56.dp, end = 8.dp)
                 .zIndex(2f),
             contentAlignment = Alignment.TopEnd
         ) {
             GlassPopupReveal(
                 visible = isSortMenuOpen,
-                initialScale = 0.92f,
+                initialScale = 0.96f,
                 transformOrigin = TransformOrigin(1f, 0f)
             ) {
                 GlassSurface(
-                    hazeState = hazeState,
-                    shape = RoundedCornerShape(24.dp),
-                    cornerRadiusDp = 24.dp,
-                    blurRadius = 24.dp,
-                    tintOverride = if (glassColors.isDark) Color(0xD112141A) else null,
-                    shadowElevation = 18.dp,
+                    hazeState = null,
+                    shape = RoundedCornerShape(12.dp),
+                    cornerRadiusDp = 12.dp,
+                    tintOverride = if (glassColors.isDark) Color(0xFF1E1E1E) else Color(0xFFFFFFFF),
+                    shadowElevation = 2.dp,
                     borderWidth = 0.5.dp,
-                    accentGlowColor = accentColor,
+                    accentGlowColor = null,
                     modifier = Modifier
-                        .widthIn(min = 256.dp, max = 282.dp)
+                        .widthIn(min = 232.dp, max = 264.dp)
                         .testTag("timeline_sort_dropdown")
                 ) {
                     Column(
@@ -500,23 +610,28 @@ private fun SectionHeaderAndSortBar(
 @Composable
 private fun DateSectionHeader(
     dateLabel: String,
-    items: List<MediaItem>,
+    countText: String,
+    itemsFallback: List<MediaItem>,
     accentColor: Color,
     modifier: Modifier = Modifier
 ) {
     val glassColors = LocalGlassColors.current
-    val countText = remember(items) {
-        val photos = items.count { it.type == MediaType.PHOTO }
-        val videos = items.count { it.type == MediaType.VIDEO }
-        when {
-            photos > 0 && videos > 0 -> {
-                "$photos ${if (photos == 1) "photo" else "photos"}, $videos ${if (videos == 1) "video" else "videos"}"
+    val resolvedCountText = if (countText.isNotEmpty()) {
+        countText
+    } else {
+        remember(itemsFallback) {
+            var photos = 0
+            var videos = 0
+            for (item in itemsFallback) {
+                if (item.type == MediaType.VIDEO) videos++ else photos++
             }
-            videos > 0 -> {
-                "$videos ${if (videos == 1) "video" else "videos"}"
-            }
-            else -> {
-                "$photos ${if (photos == 1) "photo" else "photos"}"
+            when {
+                photos > 0 && videos > 0 ->
+                    "$photos ${if (photos == 1) "photo" else "photos"}, $videos ${if (videos == 1) "video" else "videos"}"
+                videos > 0 ->
+                    "$videos ${if (videos == 1) "video" else "videos"}"
+                else ->
+                    "$photos ${if (photos == 1) "photo" else "photos"}"
             }
         }
     }
@@ -535,7 +650,7 @@ private fun DateSectionHeader(
             color = glassColors.textPrimary
         )
         GlassPillBadge(
-            text = countText,
+            text = resolvedCountText,
             accentColor = accentColor
         )
     }
@@ -546,34 +661,27 @@ private fun DateSectionHeader(
  * flush edge-to-edge thumbnails separated by crisp 2.dp hairline grid lines, with no heavy scrims
  * or album labels obscuring the image.
  */
-@OptIn(ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalSharedTransitionApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun PhotoGridThumbnailCard(
     photo: MediaItem,
+    isSelected: Boolean,
+    isSelectionMode: Boolean,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onFavoriteClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val glassColors = LocalGlassColors.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.94f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "thumbnail_scale"
-    )
+    val accentColor = MaterialTheme.colorScheme.primary
 
     val tilePlaceholderBg = if (glassColors.isDark) {
-        Color.White.copy(alpha = 0.06f)
+        Color(0xFF1A1A1A)
     } else {
-        Color(0x140F172A)
+        Color(0xFFEEEEEE)
     }
 
     with(sharedTransitionScope) {
@@ -585,30 +693,31 @@ private fun PhotoGridThumbnailCard(
                     sharedContentState = rememberSharedContentState(key = "media_${photo.stableKey}"),
                     animatedVisibilityScope = animatedVisibilityScope
                 )
-                .then(
-                    if (isPressed) {
-                        Modifier.graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                        }
-                    } else Modifier
-                )
                 .clip(RectangleShape)
                 .background(tilePlaceholderBg)
-                .clickable(
-                    interactionSource = interactionSource,
+                .combinedClickable(
+                    interactionSource = remember { MutableInteractionSource() },
                     indication = LocalIndication.current,
-                    onClick = onClick
+                    onClick = onClick,
+                    onLongClick = onLongClick
+                )
+                .then(
+                    if (isSelected) {
+                        Modifier.border(width = 2.5.dp, color = accentColor, shape = RectangleShape)
+                    } else Modifier
                 )
                 .testTag("photo_card_${photo.stableKey}")
         ) {
-            val imageRequest = remember(photo.uriString, photo.sampleDrawableRes) {
+            val imageRequest = remember(photo.uriString, photo.sampleDrawableRes, photo.stableKey) {
                 ImageRequest.Builder(context)
                     .data(photo.sampleDrawableRes ?: android.net.Uri.parse(photo.uriString))
-                    .size(320, 320)
+                    .size(256, 256)
+                    .precision(Precision.INEXACT)
                     .bitmapConfig(Bitmap.Config.RGB_565)
                     .crossfade(false)
                     .allowHardware(true)
+                    .memoryCachePolicy(CachePolicy.ENABLED)
+                    .diskCachePolicy(CachePolicy.ENABLED)
                     .memoryCacheKey(photo.stableKey)
                     .diskCacheKey(photo.stableKey)
                     .build()
@@ -672,6 +781,31 @@ private fun PhotoGridThumbnailCard(
                         tint = PrismRose,
                         modifier = Modifier.size(12.dp)
                     )
+                }
+            }
+            if (isSelected || isSelectionMode) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(if (isSelected) accentColor else Color(0x66000000))
+                        .border(
+                            width = 1.5.dp,
+                            color = if (isSelected) accentColor else Color.White.copy(alpha = 0.85f),
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isSelected) {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = "Selected",
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                 }
             }
         }
@@ -763,135 +897,91 @@ private fun EmptyOrPermissionState(
     modifier: Modifier = Modifier
 ) {
     val glassColors = LocalGlassColors.current
-    val accentColor = when {
-        isFavoritesOnly -> PrismRose
-        mediaFilter == MediaFilter.VIDEOS -> PrismAmber
-        else -> PrismCyan
-    }
+    val accentColor = MaterialTheme.colorScheme.primary
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp),
-        contentAlignment = Alignment.Center
+            .padding(horizontal = 32.dp)
+            .testTag("empty_state_glass_card"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
     ) {
-        GlassSurface(
-            hazeState = null,
-            shape = RoundedCornerShape(32.dp),
-            cornerRadiusDp = 32.dp,
-            accentGlowColor = accentColor,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("empty_state_glass_card")
-        ) {
-            Column(
+        Icon(
+            imageVector = when {
+                isFavoritesOnly -> Icons.Filled.Favorite
+                mediaFilter == MediaFilter.VIDEOS -> Icons.Outlined.VideoLibrary
+                else -> Icons.Outlined.PhotoLibrary
+            },
+            contentDescription = null,
+            tint = glassColors.textSecondary,
+            modifier = Modifier.size(44.dp)
+        )
+
+        Text(
+            text = when {
+                isFavoritesOnly -> stringResource(R.string.empty_favorites_title)
+                permissionState == PhotoPermissionState.DENIED -> stringResource(R.string.permission_title)
+                mediaFilter == MediaFilter.VIDEOS -> "No videos found"
+                else -> stringResource(R.string.empty_photos_title)
+            },
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = glassColors.textPrimary,
+            textAlign = TextAlign.Center
+        )
+
+        Text(
+            text = when {
+                isFavoritesOnly -> stringResource(R.string.empty_favorites_subtitle)
+                permissionState == PhotoPermissionState.DENIED -> stringResource(R.string.permission_subtitle)
+                mediaFilter == MediaFilter.VIDEOS -> "Videos on this device appear here."
+                else -> stringResource(R.string.empty_photos_subtitle)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = glassColors.textSecondary,
+            textAlign = TextAlign.Center
+        )
+
+        if (!isFavoritesOnly && permissionState != PhotoPermissionState.GRANTED_FULL) {
+            GlassButton(
+                onClick = onRequestPermission,
+                isSelected = true,
+                accentColor = accentColor,
+                shape = RoundedCornerShape(8.dp),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(top = 4.dp)
+                    .testTag("empty_grant_permission_button")
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(68.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    accentColor.copy(alpha = 0.28f),
-                                    PrismRose.copy(alpha = 0.20f)
-                                )
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = when {
-                            isFavoritesOnly -> Icons.Filled.Favorite
-                            mediaFilter == MediaFilter.VIDEOS -> Icons.Outlined.VideoLibrary
-                            else -> Icons.Outlined.AutoStories
-                        },
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(34.dp)
-                    )
-                }
-
                 Text(
-                    text = when {
-                        isFavoritesOnly -> stringResource(R.string.empty_favorites_title)
-                        permissionState == PhotoPermissionState.DENIED -> stringResource(R.string.permission_title)
-                        mediaFilter == MediaFilter.VIDEOS -> "No Videos Found"
-                        mediaFilter == MediaFilter.PHOTOS -> "No Photos Found"
-                        else -> stringResource(R.string.empty_photos_title)
-                    },
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = glassColors.textPrimary,
-                    textAlign = TextAlign.Center
+                    text = stringResource(R.string.permission_grant_button),
+                    style = MaterialTheme.typography.labelLarge
                 )
+            }
+        }
 
+        if (!isFavoritesOnly) {
+            Row(
+                modifier = Modifier
+                    .widthIn(max = 260.dp)
+                    .padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
                 Text(
-                    text = when {
-                        isFavoritesOnly -> stringResource(R.string.empty_favorites_subtitle)
-                        permissionState == PhotoPermissionState.DENIED -> stringResource(R.string.permission_subtitle)
-                        mediaFilter == MediaFilter.VIDEOS -> "Record or add videos to your device, or enable the Curated Showcase below."
-                        mediaFilter == MediaFilter.PHOTOS -> "Capture or add photos to your device, or enable the Curated Showcase below."
-                        else -> stringResource(R.string.empty_photos_subtitle)
-                    },
+                    text = stringResource(R.string.settings_include_samples),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = glassColors.textSecondary,
-                    textAlign = TextAlign.Center
+                    color = glassColors.textPrimary,
+                    modifier = Modifier.weight(1f)
                 )
-
-                if (!isFavoritesOnly && permissionState != PhotoPermissionState.GRANTED_FULL) {
-                    GlassButton(
-                        onClick = onRequestPermission,
-                        isSelected = true,
-                        accentColor = accentColor,
-                        modifier = Modifier.testTag("empty_grant_permission_button")
-                    ) {
-                        Icon(
-                            imageVector = if (mediaFilter == MediaFilter.VIDEOS) {
-                                Icons.Outlined.VideoLibrary
-                            } else {
-                                Icons.Outlined.PhotoLibrary
-                            },
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.permission_grant_button),
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                    }
-                }
-
-                if (!isFavoritesOnly) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_include_samples),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = glassColors.textPrimary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Switch(
-                            checked = includeCuratedShowcase,
-                            onCheckedChange = onToggleShowcase,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = accentColor
-                            )
-                        )
-                    }
-                }
+                Switch(
+                    checked = includeCuratedShowcase,
+                    onCheckedChange = onToggleShowcase,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = accentColor
+                    )
+                )
             }
         }
     }

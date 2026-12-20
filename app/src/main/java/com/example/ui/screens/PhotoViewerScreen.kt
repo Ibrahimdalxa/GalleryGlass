@@ -135,6 +135,7 @@ fun PhotoViewerScreen(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var isPageTurnActive by remember { mutableStateOf(false) }
     var isVideoMuted by remember { mutableStateOf(false) }
+    var verticalDismissOffsetPx by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
 
     // Isolated @Stable playback state holder per media item so 15Hz progress updates NEVER
     // recompose PhotoViewerScreen, PageCurlPager, AndroidView, or Haze blur containers.
@@ -239,11 +240,9 @@ fun PhotoViewerScreen(
         }
     }
 
-    val viewerBackgroundColor by animateColorAsState(
-        targetValue = if (isVideoFullscreen) Color.Black else MaterialTheme.colorScheme.background,
-        animationSpec = tween(220),
-        label = "viewer_cinema_background"
-    )
+    val dismissFraction = (kotlin.math.abs(verticalDismissOffsetPx) / 600f).coerceIn(0f, 1f)
+    val baseViewerBg = if (isVideoFullscreen || glassColors.isDark) Color.Black else Color.White
+    val viewerBackgroundColor = baseViewerBg.copy(alpha = 1f - dismissFraction * 0.65f)
 
     with(sharedTransitionScope) {
         Box(
@@ -256,19 +255,15 @@ fun PhotoViewerScreen(
                 .background(viewerBackgroundColor)
                 .testTag("photo_viewer_screen")
         ) {
-            if (!isVideoFullscreen) {
-                ViewerAmbientBackdrop(
-                    dominant = currentPalette.dominant,
-                    vibrant = currentPalette.vibrant,
-                    isDark = glassColors.isDark,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-            // Haze source container wrapping both the PageCurlPager and the hardware TextureView video player
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .hazeClean(state = viewerHazeState)
+                    .graphicsLayer {
+                        translationY = verticalDismissOffsetPx
+                        val scale = (1f - dismissFraction * 0.14f).coerceIn(0.86f, 1f)
+                        scaleX = scale
+                        scaleY = scale
+                    }
             ) {
                 PageCurlPager(
                     photos = photos,
@@ -303,11 +298,19 @@ fun PhotoViewerScreen(
                     onTurnActiveChanged = { active ->
                         isPageTurnActive = active
                     },
+                    onVerticalDismissOffsetChanged = { offsetY ->
+                        if (!isVideoFullscreen && !isInfoSheetVisible && !showDeleteConfirm) {
+                            verticalDismissOffsetPx = offsetY
+                        }
+                    },
+                    onSwipeDismiss = {
+                        if (!isVideoFullscreen && !isInfoSheetVisible && !showDeleteConfirm) {
+                            onBack()
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            // Keep static PageCurlPager frame visible during 3D page-curl drags or
-                            // until the video's first hardware frame is rendered (prevents black flash).
                             alpha = if (
                                 currentPhoto.isVideo &&
                                 !isPageTurnActive &&
@@ -357,29 +360,19 @@ fun PhotoViewerScreen(
                 !videoPlaybackState.isAspectMenuOpen &&
                 !isVideoFullscreen
 
-            AnimatedVisibility(
-                visible = showBottomToolbar,
-                enter = fadeIn(tween(180)) + slideInVertically(
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
-                    initialOffsetY = { it }
-                ),
-                exit = fadeOut(tween(180)) + slideOutVertically(
-                    animationSpec = spring(stiffness = Spring.StiffnessMedium),
-                    targetOffsetY = { it }
-                ),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(horizontal = 16.dp, vertical = 18.dp)
-            ) {
+            if (showBottomToolbar) {
                 GlassSurface(
-                    hazeState = if (showBottomToolbar) viewerHazeState else null,
-                    shape = CircleShape,
-                    cornerRadiusDp = 36.dp,
-                    blurRadius = 20.dp,
-                    accentGlowColor = currentPalette.dominant,
-                    shadowElevation = 18.dp,
+                    hazeState = null,
+                    shape = RoundedCornerShape(12.dp),
+                    cornerRadiusDp = 12.dp,
+                    tintOverride = if (glassColors.isDark) Color(0xE6141414) else Color(0xF2FFFFFF),
+                    accentGlowColor = null,
+                    shadowElevation = 0.dp,
+                    borderWidth = 0.5.dp,
                     modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
                         .fillMaxWidth()
                         .widthIn(max = 360.dp)
                         .testTag("viewer_bottom_toolbar")
@@ -568,12 +561,12 @@ fun PhotoViewerScreen(
                         initialScale = 0.94f
                     ) {
                         GlassSurface(
-                            hazeState = viewerHazeState,
-                            shape = RoundedCornerShape(30.dp),
-                            cornerRadiusDp = 30.dp,
-                            blurRadius = 24.dp,
-                            tintOverride = if (glassColors.isDark) Color(0xD112141A) else null,
-                            accentGlowColor = PrismRose,
+                            hazeState = null,
+                            shape = RoundedCornerShape(12.dp),
+                            cornerRadiusDp = 12.dp,
+                            tintOverride = if (glassColors.isDark) Color(0xFF1E1E1E) else Color(0xFFFFFFFF),
+                            accentGlowColor = null,
+                            shadowElevation = 2.dp,
                             borderWidth = 0.5.dp,
                         modifier = Modifier
                             .padding(horizontal = 24.dp)
@@ -702,12 +695,13 @@ private fun PhotoInfoGlassSheet(
     }
 
     GlassSurface(
-        hazeState = hazeState,
-        shape = RoundedCornerShape(32.dp),
-        cornerRadiusDp = 32.dp,
-        blurRadius = 20.dp,
-        accentGlowColor = palette.dominant,
-        shadowElevation = 24.dp,
+        hazeState = null,
+        shape = RoundedCornerShape(12.dp),
+        cornerRadiusDp = 12.dp,
+        tintOverride = if (glassColors.isDark) Color(0xFF1E1E1E) else Color(0xFFFFFFFF),
+        accentGlowColor = null,
+        shadowElevation = 2.dp,
+        borderWidth = 0.5.dp,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("photo_info_glass_sheet")

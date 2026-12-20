@@ -30,24 +30,25 @@ val LocalGlassColors = staticCompositionLocalOf {
     GlassThemeColors(
         isDark = true,
         glassTint = GlassSurfaceDark,
-        glassStrongTint = Color(0xB8111829),
+        glassStrongTint = NeutralSurfaceDark,
         borderTopLeft = GlassBorderTopLeftDark,
         borderBottomRight = GlassBorderBottomRightDark,
-        innerHighlight = GlassHighlightDark,
-        ambientGlowDefault = PrismCyan,
+        innerHighlight = Color.Transparent,
+        ambientGlowDefault = NativeAccentDark,
         textPrimary = TextPrimaryDark,
         textSecondary = TextSecondaryDark
     )
 }
 
 private val DarkColorScheme = darkColorScheme(
-    primary = PrismCyan,
-    secondary = PrismViolet,
-    tertiary = PrismRose,
+    primary = NativeAccentDark,
+    secondary = NativeAccentDark,
+    tertiary = MutedDestructive,
     background = DeepObsidian,
     surface = DeepSlate,
-    onPrimary = DeepObsidian,
-    onSecondary = Color.White,
+    surfaceVariant = NeutralSurfaceDark,
+    onPrimary = Color(0xFF0B141F),
+    onSecondary = Color(0xFF0B141F),
     onTertiary = Color.White,
     onBackground = TextPrimaryDark,
     onSurface = TextPrimaryDark,
@@ -55,11 +56,12 @@ private val DarkColorScheme = darkColorScheme(
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = Color(0xFF0284C7),
-    secondary = Color(0xFF7E22CE),
-    tertiary = PrismRose,
+    primary = NativeAccentLight,
+    secondary = NativeAccentLight,
+    tertiary = MutedDestructive,
     background = CrispAlabaster,
     surface = SoftPorcelain,
+    surfaceVariant = NeutralSurfaceLight,
     onPrimary = Color.White,
     onSecondary = Color.White,
     onTertiary = Color.White,
@@ -69,10 +71,10 @@ private val LightColorScheme = lightColorScheme(
 )
 
 val GlassShapes = Shapes(
-    small = RoundedCornerShape(16.dp),
-    medium = RoundedCornerShape(24.dp),
-    large = RoundedCornerShape(28.dp),
-    extraLarge = RoundedCornerShape(32.dp)
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(10.dp),
+    large = RoundedCornerShape(12.dp),
+    extraLarge = RoundedCornerShape(16.dp)
 )
 
 @Composable
@@ -86,11 +88,11 @@ fun GlassbookTheme(
         GlassThemeColors(
             isDark = true,
             glassTint = GlassSurfaceDark,
-            glassStrongTint = Color(0xB8111829),
+            glassStrongTint = NeutralSurfaceDark,
             borderTopLeft = GlassBorderTopLeftDark,
             borderBottomRight = GlassBorderBottomRightDark,
-            innerHighlight = GlassHighlightDark,
-            ambientGlowDefault = PrismCyan,
+            innerHighlight = Color.Transparent,
+            ambientGlowDefault = NativeAccentDark,
             textPrimary = TextPrimaryDark,
             textSecondary = TextSecondaryDark
         )
@@ -98,11 +100,11 @@ fun GlassbookTheme(
         GlassThemeColors(
             isDark = false,
             glassTint = GlassSurfaceLight,
-            glassStrongTint = Color(0xD4F8FAFF),
+            glassStrongTint = NeutralSurfaceLight,
             borderTopLeft = GlassBorderTopLeftLight,
             borderBottomRight = GlassBorderBottomRightLight,
-            innerHighlight = GlassHighlightLight,
-            ambientGlowDefault = PrismViolet,
+            innerHighlight = Color.Transparent,
+            ambientGlowDefault = NativeAccentLight,
             textPrimary = TextPrimaryLight,
             textSecondary = TextSecondaryLight
         )

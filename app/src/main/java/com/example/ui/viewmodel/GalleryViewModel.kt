@@ -69,10 +69,13 @@ data class GalleryUiState(
     val allPhotos: List<MediaItem> = emptyList(),
     val photosSortedFlat: List<MediaItem> = emptyList(),
     val photosDateGrouped: Map<String, List<MediaItem>> = emptyMap(),
+    val photosDateSectionCounts: Map<String, String> = emptyMap(),
     val videosSortedFlat: List<MediaItem> = emptyList(),
     val videosDateGrouped: Map<String, List<MediaItem>> = emptyMap(),
+    val videosDateSectionCounts: Map<String, String> = emptyMap(),
     val sortedFlatPhotos: List<MediaItem> = emptyList(),
     val dateGroupedPhotos: Map<String, List<MediaItem>> = emptyMap(),
+    val dateSectionCounts: Map<String, String> = emptyMap(),
     val albums: List<AlbumItem> = emptyList(),
     val favoritePhotos: List<MediaItem> = emptyList(),
     val viewerPhotos: List<MediaItem> = emptyList(),
@@ -162,10 +165,13 @@ class GalleryViewModel(
         val mergedPhotos: List<MediaItem> = emptyList(),
         val photosSortedFlat: List<MediaItem> = emptyList(),
         val photosDateGrouped: Map<String, List<MediaItem>> = emptyMap(),
+        val photosDateSectionCounts: Map<String, String> = emptyMap(),
         val videosSortedFlat: List<MediaItem> = emptyList(),
         val videosDateGrouped: Map<String, List<MediaItem>> = emptyMap(),
+        val videosDateSectionCounts: Map<String, String> = emptyMap(),
         val sortedFlatPhotos: List<MediaItem> = emptyList(),
         val dateGroupedPhotos: Map<String, List<MediaItem>> = emptyMap(),
+        val dateSectionCounts: Map<String, String> = emptyMap(),
         val albums: List<AlbumItem> = emptyList(),
         val favorites: List<MediaItem> = emptyList(),
         val viewerPhotos: List<MediaItem> = emptyList()
@@ -243,6 +249,7 @@ class GalleryViewModel(
         } else {
             emptyMap()
         }
+        val photosSectionCounts = groupPhotosByDateUseCase.computeSectionCounts(photosGrouped)
 
         val videosSorted = groupPhotosByDateUseCase.filterAndSort(
             items = mergedPhotos,
@@ -255,6 +262,7 @@ class GalleryViewModel(
         } else {
             emptyMap()
         }
+        val videosSectionCounts = groupPhotosByDateUseCase.computeSectionCounts(videosGrouped)
 
         val effectiveFilter = when {
             albumId != null -> MediaFilter.ALL
@@ -300,6 +308,12 @@ class GalleryViewModel(
             null
         }
 
+        val sectionCounts = when {
+            grouped === photosGrouped -> photosSectionCounts
+            grouped === videosGrouped -> videosSectionCounts
+            else -> groupPhotosByDateUseCase.computeSectionCounts(grouped)
+        }
+
         GalleryLibrarySnapshot(
             settings = settings,
             activeTab = tab,
@@ -309,10 +323,13 @@ class GalleryViewModel(
             mergedPhotos = mergedPhotos,
             photosSortedFlat = photosSorted,
             photosDateGrouped = photosGrouped,
+            photosDateSectionCounts = photosSectionCounts,
             videosSortedFlat = videosSorted,
             videosDateGrouped = videosGrouped,
+            videosDateSectionCounts = videosSectionCounts,
             sortedFlatPhotos = filteredAndSorted,
             dateGroupedPhotos = grouped,
+            dateSectionCounts = sectionCounts,
             albums = albums,
             favorites = favorites,
             viewerPhotos = viewerList
@@ -400,10 +417,13 @@ class GalleryViewModel(
             allPhotos = snapshot.mergedPhotos,
             photosSortedFlat = snapshot.photosSortedFlat,
             photosDateGrouped = snapshot.photosDateGrouped,
+            photosDateSectionCounts = snapshot.photosDateSectionCounts,
             videosSortedFlat = snapshot.videosSortedFlat,
             videosDateGrouped = snapshot.videosDateGrouped,
+            videosDateSectionCounts = snapshot.videosDateSectionCounts,
             sortedFlatPhotos = snapshot.sortedFlatPhotos,
             dateGroupedPhotos = snapshot.dateGroupedPhotos,
+            dateSectionCounts = snapshot.dateSectionCounts,
             albums = snapshot.albums,
             favoritePhotos = snapshot.favorites,
             viewerPhotos = viewerList,

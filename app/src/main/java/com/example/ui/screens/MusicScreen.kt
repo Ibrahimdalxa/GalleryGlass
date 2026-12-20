@@ -16,6 +16,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -111,7 +112,6 @@ import com.example.ui.components.GlassSurface
 import com.example.ui.components.MusicArtworkCard
 import com.example.ui.components.MusicMiniPlayerBar
 import com.example.ui.components.ZMenuBookPageSettingsSection
-import com.example.ui.components.hazeClean
 import com.example.ui.theme.LocalGlassColors
 import com.example.ui.theme.PrismCyan
 import com.example.ui.theme.PrismEmerald
@@ -191,9 +191,7 @@ fun MusicScreen(
                 MusicPermissionOrEmptyState(
                     isPermissionMissing = true,
                     onPrimaryAction = onRequestAudioPermission,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .hazeClean(state = hazeState)
+                    modifier = Modifier.fillMaxSize()
                 )
             }
 
@@ -201,9 +199,7 @@ fun MusicScreen(
                 MusicPermissionOrEmptyState(
                     isPermissionMissing = false,
                     onPrimaryAction = onRescanAudio,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .hazeClean(state = hazeState)
+                    modifier = Modifier.fillMaxSize()
                 )
             }
 
@@ -233,16 +229,15 @@ fun MusicScreen(
                                 columns = GridCells.Adaptive(minSize = 158.dp),
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .hazeClean(state = hazeState)
                                     .testTag("music_albums_grid"),
                                 contentPadding = PaddingValues(
-                                    start = 16.dp,
-                                    end = 16.dp,
-                                    top = statusBarTopPadding + 140.dp,
+                                    start = 12.dp,
+                                    end = 12.dp,
+                                    top = statusBarTopPadding + 108.dp,
                                     bottom = bottomContentPadding
                                 ),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
                                 items(
                                     items = uiState.groups,
@@ -263,15 +258,14 @@ fun MusicScreen(
                                 state = listState,
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .hazeClean(state = hazeState)
                                     .testTag("music_groups_list"),
                                 contentPadding = PaddingValues(
-                                    start = 16.dp,
-                                    end = 16.dp,
-                                    top = statusBarTopPadding + 140.dp,
+                                    start = 12.dp,
+                                    end = 12.dp,
+                                    top = statusBarTopPadding + 108.dp,
                                     bottom = bottomContentPadding
                                 ),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 items(
                                     items = uiState.groups,
@@ -292,15 +286,14 @@ fun MusicScreen(
                     state = listState,
                     modifier = Modifier
                         .fillMaxSize()
-                        .hazeClean(state = hazeState)
                         .testTag("music_songs_list"),
                     contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = statusBarTopPadding + 140.dp,
+                        start = 12.dp,
+                        end = 12.dp,
+                        top = statusBarTopPadding + 108.dp,
                         bottom = bottomContentPadding
                     ),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     if (uiState.selectedGroupTitle != null) {
                         item(
@@ -433,8 +426,7 @@ fun MusicScreen(
                             track = track,
                             isCurrent = isCurrent,
                             isPlaying = isCurrent && uiState.isPlaying,
-                            onClick = { onPlayTrack(track, uiState.visibleTracks) },
-                            modifier = Modifier.animateItem()
+                            onClick = { onPlayTrack(track, uiState.visibleTracks) }
                         )
                     }
                 }
@@ -567,12 +559,12 @@ private fun MusicTopControlBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .background(if (glassColors.isDark) Color(0xFF000000) else Color(0xFFFFFFFF))
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Column(
             modifier = Modifier.zIndex(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             // Row 1: Unified minimalist "Music" pill (with 1-tap inline search) + detached circular Z-sort badge
             GlassSectionHeaderBar(
@@ -674,125 +666,70 @@ private fun MusicTopControlBar(
                 }
             )
 
-            // Row 2: Equal-width spring-sliding Liquid Glass Browse Tabs
-            GlassSurface(
-                hazeState = hazeState,
-                shape = CircleShape,
-                cornerRadiusDp = 24.dp,
-                blurRadius = 20.dp,
-                accentGlowColor = null,
-                shadowElevation = 10.dp,
+            // Row 2: Clean native segmented underline tab bar (zero bouncy glider or glow)
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
-                    .testTag("music_browse_tabs")
+                    .background(if (glassColors.isDark) Color(0xFF000000) else Color(0xFFFFFFFF))
+                    .testTag("music_browse_tabs"),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(4.dp)
-                ) {
-                    val density = LocalDensity.current
-                    val tabWidth = maxWidth / tabs.size
-                    val tabWidthPx = with(density) { tabWidth.toPx() }
-                    val gliderTranslationX by animateFloatAsState(
-                        targetValue = tabWidthPx * selectedIdx,
-                        animationSpec = tween(
-                            durationMillis = 480,
-                            easing = GlassGliderEasing
-                        ),
-                        label = "music_tab_slide"
-                    )
-
-                    val pillBrush = remember(glassColors.isDark) {
-                        Brush.verticalGradient(
-                            colors = if (glassColors.isDark) {
-                                listOf(
-                                    Color.White.copy(alpha = 0.22f),
-                                    PrismCyan.copy(alpha = 0.26f)
-                                )
-                            } else {
-                                listOf(
-                                    Color.White.copy(alpha = 0.96f),
-                                    PrismCyan.copy(alpha = 0.18f)
-                                )
-                            }
-                        )
+                tabs.forEach { tab ->
+                    val isSelected = tab == activeTab
+                    val tabLabelColor = if (isSelected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        glassColors.textSecondary
                     }
-
                     Box(
                         modifier = Modifier
-                            .graphicsLayer {
-                                translationX = gliderTranslationX
-                            }
-                            .width(tabWidth)
+                            .weight(1f)
                             .fillMaxHeight()
-                            .clip(CircleShape)
-                            .background(pillBrush)
-                            .border(
-                                width = 0.75.dp,
-                                brush = Brush.linearGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = if (glassColors.isDark) 0.65f else 0.90f),
-                                        PrismCyan.copy(alpha = 0.30f)
-                                    )
-                                ),
-                                shape = CircleShape
+                            .semantics {
+                                selected = isSelected
+                                role = Role.Tab
+                                contentDescription = "${tab.label} tab"
+                            }
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = LocalIndication.current,
+                                onClick = {
+                                    onSortMenuOpenChanged(false)
+                                    onSelectTab(tab)
+                                }
                             )
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.CenterVertically
+                            .testTag("music_tab_${tab.name.lowercase()}"),
+                        contentAlignment = Alignment.Center
                     ) {
-                        tabs.forEach { tab ->
-                            val isSelected = tab == activeTab
-                            val interaction = remember { MutableInteractionSource() }
-                            val tabLabelColor by animateColorAsState(
-                                targetValue = if (isSelected) {
-                                    glassColors.textPrimary
-                                } else {
-                                    glassColors.textPrimary.copy(alpha = 0.62f)
-                                },
-                                animationSpec = tween(durationMillis = 260),
-                                label = "music_tab_label_${tab.name}"
-                            )
+                        Text(
+                            text = tab.label,
+                            color = tabLabelColor,
+                            fontSize = 13.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                        if (isSelected) {
                             Box(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .clip(CircleShape)
-                                    .semantics {
-                                        selected = isSelected
-                                        role = Role.Tab
-                                        contentDescription = "${tab.label} tab"
-                                    }
-                                    .clickable(
-                                        interactionSource = interaction,
-                                        indication = null,
-                                        onClick = {
-                                            onSortMenuOpenChanged(false)
-                                            onSelectTab(tab)
-                                        }
-                                    )
-                                    .testTag("music_tab_${tab.name.lowercase()}"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = tab.label,
-                                    color = tabLabelColor,
-                                    fontSize = 12.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth(0.55f)
+                                    .height(2.dp)
+                                    .background(MaterialTheme.colorScheme.primary)
+                            )
                         }
                     }
                 }
             }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(0.5.dp)
+                    .background(if (glassColors.isDark) Color(0x1AFFFFFF) else Color(0x14000000))
+            )
         }
 
         // Floating Liquid Glass Sort Dropdown
@@ -809,16 +746,15 @@ private fun MusicTopControlBar(
                 transformOrigin = TransformOrigin(1f, 0f)
             ) {
                 GlassSurface(
-                    hazeState = hazeState,
-                    shape = RoundedCornerShape(24.dp),
-                    cornerRadiusDp = 24.dp,
-                    blurRadius = 24.dp,
-                    tintOverride = if (glassColors.isDark) Color(0xD112141A) else null,
-                    accentGlowColor = PrismEmerald,
-                    shadowElevation = 18.dp,
+                    hazeState = null,
+                    shape = RoundedCornerShape(12.dp),
+                    cornerRadiusDp = 12.dp,
+                    tintOverride = if (glassColors.isDark) Color(0xFF1E1E1E) else Color(0xFFFFFFFF),
+                    accentGlowColor = null,
+                    shadowElevation = 2.dp,
                     borderWidth = 0.5.dp,
                     modifier = Modifier
-                        .widthIn(min = 256.dp, max = 282.dp)
+                        .widthIn(min = 232.dp, max = 264.dp)
                         .testTag("music_sort_dropdown")
                 ) {
                     Column(
@@ -855,10 +791,10 @@ private fun MusicTopControlBar(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(8.dp))
                                     .background(
                                         if (isSelected) {
-                                            PrismEmerald.copy(alpha = if (glassColors.isDark) 0.25f else 0.18f)
+                                            MaterialTheme.colorScheme.primary.copy(alpha = if (glassColors.isDark) 0.18f else 0.12f)
                                         } else {
                                             Color.Transparent
                                         }
@@ -905,20 +841,22 @@ private fun MusicTrackRowCard(
     modifier: Modifier = Modifier
 ) {
     val glassColors = LocalGlassColors.current
+    val accentColor = MaterialTheme.colorScheme.primary
     GlassSurface(
         hazeState = null,
-        shape = RoundedCornerShape(20.dp),
-        cornerRadiusDp = 20.dp,
-        overlayTint = if (isCurrent) {
-            PrismCyan.copy(alpha = if (glassColors.isDark) 0.16f else 0.12f)
+        shape = RoundedCornerShape(10.dp),
+        cornerRadiusDp = 10.dp,
+        tintOverride = if (isCurrent) {
+            accentColor.copy(alpha = if (glassColors.isDark) 0.14f else 0.10f)
         } else {
             Color.Transparent
         },
         accentGlowColor = null,
         shadowElevation = 0.dp,
+        borderWidth = 0.dp,
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .testTag("music_track_${track.id}")
     ) {
@@ -984,52 +922,40 @@ private fun MusicAlbumGridCard(
     modifier: Modifier = Modifier
 ) {
     val glassColors = LocalGlassColors.current
-    GlassSurface(
-        hazeState = null,
-        shape = RoundedCornerShape(24.dp),
-        cornerRadiusDp = 24.dp,
-        accentGlowColor = PrismEmerald,
-        shadowElevation = 4.dp,
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
-            .testTag("music_album_${group.id}")
+            .testTag("music_album_${group.id}"),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Column(
+        MusicArtworkCard(
+            albumArtUri = group.coverArtUri,
+            contentDescription = group.name,
+            cornerRadius = 10.dp,
+            accentColor = MaterialTheme.colorScheme.primary,
+            artworkSizePx = 300,
+            enableCrossfade = false,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            MusicArtworkCard(
-                albumArtUri = group.coverArtUri,
-                contentDescription = group.name,
-                cornerRadius = 18.dp,
-                accentColor = PrismEmerald,
-                artworkSizePx = 420,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
-            )
-            Column(modifier = Modifier.padding(horizontal = 4.dp)) {
-                Text(
-                    text = group.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = glassColors.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "${group.subtitle} • ${group.trackCountText}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = glassColors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
+                .aspectRatio(1f)
+        )
+        Text(
+            text = group.name,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = glassColors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = group.trackCountText,
+            style = MaterialTheme.typography.bodySmall,
+            color = glassColors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -1043,12 +969,15 @@ private fun MusicGroupRowCard(
     val glassColors = LocalGlassColors.current
     GlassSurface(
         hazeState = null,
-        shape = RoundedCornerShape(22.dp),
-        cornerRadiusDp = 22.dp,
+        shape = RoundedCornerShape(10.dp),
+        cornerRadiusDp = 10.dp,
+        tintOverride = if (glassColors.isDark) Color(0xFF141414) else Color(0xFFF5F5F5),
+        accentGlowColor = null,
         shadowElevation = 0.dp,
+        borderWidth = 0.dp,
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .testTag("music_group_${group.id}")
     ) {
@@ -1107,92 +1036,56 @@ private fun MusicPermissionOrEmptyState(
     modifier: Modifier = Modifier
 ) {
     val glassColors = LocalGlassColors.current
-    Box(
+    Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp),
-        contentAlignment = Alignment.Center
+            .padding(horizontal = 32.dp)
+            .testTag(if (isPermissionMissing) "music_permission_card" else "music_empty_card"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
     ) {
-        GlassSurface(
-            hazeState = null,
-            shape = RoundedCornerShape(32.dp),
-            cornerRadiusDp = 32.dp,
-            accentGlowColor = PrismEmerald,
+        Icon(
+            imageVector = if (isPermissionMissing) Icons.Filled.LibraryMusic else Icons.Outlined.Album,
+            contentDescription = null,
+            tint = glassColors.textSecondary,
+            modifier = Modifier.size(44.dp)
+        )
+        Text(
+            text = stringResource(
+                if (isPermissionMissing) R.string.music_permission_title else R.string.music_empty_title
+            ),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = glassColors.textPrimary,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = stringResource(
+                if (isPermissionMissing) R.string.music_permission_subtitle else R.string.music_empty_subtitle
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = glassColors.textSecondary,
+            textAlign = TextAlign.Center
+        )
+        GlassButton(
+            onClick = onPrimaryAction,
+            isSelected = true,
+            accentColor = MaterialTheme.colorScheme.primary,
+            shape = RoundedCornerShape(8.dp),
             modifier = Modifier
-                .fillMaxWidth()
-                .testTag(if (isPermissionMissing) "music_permission_card" else "music_empty_card")
+                .padding(top = 4.dp)
+                .testTag(
+                    if (isPermissionMissing) "music_grant_permission_button" else "music_rescan_button"
+                )
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(68.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    PrismEmerald.copy(alpha = 0.30f),
-                                    PrismCyan.copy(alpha = 0.24f)
-                                )
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (isPermissionMissing) Icons.Filled.LibraryMusic else Icons.Outlined.Album,
-                        contentDescription = null,
-                        tint = PrismEmerald,
-                        modifier = Modifier.size(34.dp)
-                    )
-                }
-
-                Text(
-                    text = stringResource(
-                        if (isPermissionMissing) R.string.music_permission_title else R.string.music_empty_title
-                    ),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = glassColors.textPrimary,
-                    textAlign = TextAlign.Center
-                )
-
-                Text(
-                    text = stringResource(
-                        if (isPermissionMissing) R.string.music_permission_subtitle else R.string.music_empty_subtitle
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = glassColors.textSecondary,
-                    textAlign = TextAlign.Center
-                )
-
-                GlassButton(
-                    onClick = onPrimaryAction,
-                    isSelected = true,
-                    accentColor = PrismEmerald,
-                    modifier = Modifier.testTag(
-                        if (isPermissionMissing) "music_grant_permission_button" else "music_rescan_button"
-                    )
-                ) {
-                    Icon(
-                        imageVector = if (isPermissionMissing) Icons.Filled.LibraryMusic else Icons.Filled.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = if (isPermissionMissing) {
-                            stringResource(R.string.music_permission_button)
-                        } else {
-                            "Rescan Device"
-                        },
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                }
-            }
+            Text(
+                text = if (isPermissionMissing) {
+                    stringResource(R.string.music_permission_button)
+                } else {
+                    "Rescan"
+                },
+                style = MaterialTheme.typography.labelLarge
+            )
         }
     }
 }

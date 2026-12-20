@@ -75,25 +75,23 @@ data class MediaItem(
     val resolutionText: String
         get() = "${width} × ${height} px"
 
-    val formattedDuration: String
-        get() {
-            val totalSeconds = (durationMs / 1000L).coerceAtLeast(0L)
-            val minutes = totalSeconds / 60L
-            val seconds = totalSeconds % 60L
-            return String.format(Locale.US, "%02d:%02d", minutes, seconds)
-        }
+    val formattedDuration: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val totalSeconds = (durationMs / 1000L).coerceAtLeast(0L)
+        val minutes = totalSeconds / 60L
+        val seconds = totalSeconds % 60L
+        String.format(Locale.US, "%02d:%02d", minutes, seconds)
+    }
 
-    val formattedSize: String
-        get() {
-            if (sizeBytes <= 0L) return "2.4 MB"
-            val kb = sizeBytes / 1024.0
-            val mb = kb / 1024.0
-            return if (mb >= 1.0) {
-                String.format(Locale.US, "%.2f MB", mb)
-            } else {
-                String.format(Locale.US, "%.0f KB", kb)
-            }
+    val formattedSize: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (sizeBytes <= 0L) return@lazy "2.4 MB"
+        val kb = sizeBytes / 1024.0
+        val mb = kb / 1024.0
+        if (mb >= 1.0) {
+            String.format(Locale.US, "%.2f MB", mb)
+        } else {
+            String.format(Locale.US, "%.0f KB", kb)
         }
+    }
 }
 
 typealias PhotoItem = MediaItem
@@ -110,8 +108,8 @@ data class AlbumItem(
     val photoCount: Int = count,
     val videoCount: Int = 0
 ) {
-    val countSummary: String
-        get() = when {
+    val countSummary: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        when {
             photoCount > 0 && videoCount > 0 -> {
                 "$photoCount ${if (photoCount == 1) "photo" else "photos"}, $videoCount ${if (videoCount == 1) "video" else "videos"}"
             }
@@ -122,6 +120,7 @@ data class AlbumItem(
                 "$photoCount ${if (photoCount == 1) "photo" else "photos"}"
             }
         }
+    }
 }
 
 /**

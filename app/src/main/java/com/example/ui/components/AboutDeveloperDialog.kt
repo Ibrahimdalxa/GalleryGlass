@@ -118,13 +118,12 @@ fun AboutDeveloperDialog(
         contentAlignment = Alignment.Center
     ) {
         GlassSurface(
-            hazeState = hazeState,
-            shape = RoundedCornerShape(28.dp),
-            cornerRadiusDp = 28.dp,
-            blurRadius = 24.dp,
-            tintOverride = if (glassColors.isDark) DarkFrostedModalTint else null,
+            hazeState = null,
+            shape = RoundedCornerShape(12.dp),
+            cornerRadiusDp = 12.dp,
+            tintOverride = if (glassColors.isDark) Color(0xFF1E1E1E) else Color(0xFFFFFFFF),
             accentGlowColor = null,
-            shadowElevation = 24.dp,
+            shadowElevation = 2.dp,
             borderWidth = 0.5.dp,
             modifier = Modifier
                 .fillMaxWidth()

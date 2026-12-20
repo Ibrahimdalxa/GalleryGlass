@@ -41,6 +41,31 @@ class GroupPhotosByDateUseCase {
         return sortedItems.groupBy { it.dateGroupLabel }
     }
 
+    /**
+     * Pre-computes formatted photo/video count labels for each date header on a background thread
+     * so `DateSectionHeader` never iterates over section items during scroll.
+     */
+    fun computeSectionCounts(grouped: Map<String, List<MediaItem>>): Map<String, String> {
+        if (grouped.isEmpty()) return emptyMap()
+        val result = HashMap<String, String>(grouped.size)
+        for ((label, items) in grouped) {
+            var photos = 0
+            var videos = 0
+            for (item in items) {
+                if (item.type == MediaType.VIDEO) videos++ else photos++
+            }
+            result[label] = when {
+                photos > 0 && videos > 0 ->
+                    "$photos ${if (photos == 1) "photo" else "photos"}, $videos ${if (videos == 1) "video" else "videos"}"
+                videos > 0 ->
+                    "$videos ${if (videos == 1) "video" else "videos"}"
+                else ->
+                    "$photos ${if (photos == 1) "photo" else "photos"}"
+            }
+        }
+        return result
+    }
+
     operator fun invoke(
         items: List<MediaItem>,
         sortOption: MediaSortOption = MediaSortOption.NEWEST_FIRST

@@ -161,7 +161,9 @@ fun PageCurlPager(
     getCachedBitmapForPhoto: (PhotoItem) -> Bitmap? = { null },
     enableZoom: Boolean = true,
     enablePageTurn: Boolean = true,
-    onTurnActiveChanged: (Boolean) -> Unit = {}
+    onTurnActiveChanged: (Boolean) -> Unit = {},
+    onVerticalDismissOffsetChanged: (Float) -> Unit = {},
+    onSwipeDismiss: () -> Unit = {}
 ) {
     if (photos.isEmpty()) return
 
@@ -179,6 +181,8 @@ fun PageCurlPager(
     val enableZoomState by rememberUpdatedState(enableZoom)
     val enablePageTurnState by rememberUpdatedState(enablePageTurn)
     val hapticEnabledState by rememberUpdatedState(hapticEnabled)
+    val onVerticalDismissOffsetState by rememberUpdatedState(onVerticalDismissOffsetChanged)
+    val onSwipeDismissState by rememberUpdatedState(onSwipeDismiss)
 
     val currPhoto = photos.getOrNull(safeIndex)
     val nextPhoto = photos.getOrNull(safeIndex + 1)
@@ -411,6 +415,7 @@ fun PageCurlPager(
                     velocityTracker.addPosition(firstDown.uptimeMillis, firstDown.position)
 
                     var isDraggingCurl = false
+                    var isDraggingDismiss = false
                     var accumulatedDx = 0f
                     var accumulatedDy = 0f
                     val touchSlop = viewConfiguration.touchSlop
@@ -461,7 +466,7 @@ fun PageCurlPager(
                             accumulatedDx += deltaX
                             accumulatedDy += deltaY
 
-                            if (!isDraggingCurl && enablePageTurnState && activeSettleJob?.isActive != true) {
+                            if (!isDraggingCurl && !isDraggingDismiss && enablePageTurnState && activeSettleJob?.isActive != true) {
                                 if (abs(accumulatedDx) > touchSlop && abs(accumulatedDx) > abs(accumulatedDy) * 1.1f) {
                                     dragBaseIndex = localLogicalIndex
                                     val desiredDir = if (accumulatedDx < 0f) +1 else -1
@@ -473,10 +478,19 @@ fun PageCurlPager(
                                         turnDirection = desiredDir
                                         curlTouchYRatio = (change.position.y / size.height.toFloat()).coerceIn(0.14f, 0.86f)
                                     }
+                                } else if (
+                                    zoomScale.value <= 1.04f &&
+                                    abs(accumulatedDy) > touchSlop &&
+                                    abs(accumulatedDy) > abs(accumulatedDx) * 1.35f
+                                ) {
+                                    isDraggingDismiss = true
                                 }
                             }
 
-                            if (isDraggingCurl) {
+                            if (isDraggingDismiss) {
+                                change.consume()
+                                onVerticalDismissOffsetState(accumulatedDy)
+                            } else if (isDraggingCurl) {
                                 change.consume()
                                 val width = size.width.toFloat().coerceAtLeast(1f)
                                 curlTouchYRatio = (change.position.y / size.height.toFloat()).coerceIn(0.14f, 0.86f)
@@ -490,6 +504,20 @@ fun PageCurlPager(
                             }
                         }
                     } while (event.changes.any { it.pressed })
+
+                    if (isDraggingDismiss) {
+                        val velocityY = velocityTracker.calculateVelocity().y
+                        val thresholdPx = size.height * 0.16f
+                        if (abs(accumulatedDy) > thresholdPx || abs(velocityY) > 950f) {
+                            if (hapticEnabledState) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            onVerticalDismissOffsetState(0f)
+                            onSwipeDismissState()
+                        } else {
+                            onVerticalDismissOffsetState(0f)
+                        }
+                    }
 
                     if (zoomScale.value < 1.04f && zoomScale.value != 1f) {
                         scope.launch {

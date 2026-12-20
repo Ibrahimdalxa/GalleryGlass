@@ -54,7 +54,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
 import coil.request.ImageRequest
+import coil.size.Precision
 import com.example.R
 import com.example.domain.model.AlbumItem
 import com.example.ui.components.GlassPillBadge
@@ -62,14 +64,12 @@ import com.example.ui.components.GlassPopupReveal
 import com.example.ui.components.GlassSectionHeaderBar
 import com.example.ui.components.GlassSurface
 import com.example.ui.components.ZMenuBookPageSettingsSection
-import com.example.ui.components.hazeClean
 import com.example.ui.theme.LocalGlassColors
 import com.example.ui.theme.PrismCyan
 import com.example.ui.theme.PrismViolet
 import dev.chrisbanes.haze.HazeState
 
-private val AlbumCardShape = RoundedCornerShape(28.dp)
-private val AlbumFooterShape = RoundedCornerShape(18.dp) // R_inner = 28.dp - 10.dp padding
+private val AlbumCardShape = RoundedCornerShape(10.dp)
 
 @Composable
 fun AlbumsScreen(
@@ -109,16 +109,15 @@ fun AlbumsScreen(
             state = gridState,
             modifier = Modifier
                 .fillMaxSize()
-                .hazeClean(state = hazeState)
                 .testTag("albums_grid"),
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = statusBarTopPadding + 86.dp,
-                bottom = 132.dp
+                start = 12.dp,
+                end = 12.dp,
+                top = statusBarTopPadding + 68.dp,
+                bottom = 84.dp
             ),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             items(
                 items = albums,
@@ -127,8 +126,7 @@ fun AlbumsScreen(
             ) { album ->
                 AlbumGlassCard(
                     album = album,
-                    onClick = { onAlbumClick(album) },
-                    modifier = Modifier.animateItem()
+                    onClick = { onAlbumClick(album) }
                 )
             }
         }
@@ -151,11 +149,10 @@ fun AlbumsScreen(
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             GlassSectionHeaderBar(
                 title = stringResource(R.string.nav_albums),
-                accentColor = PrismCyan,
+                accentColor = MaterialTheme.colorScheme.primary,
                 hazeState = hazeState,
                 onActionClick = { isZMenuOpen = !isZMenuOpen },
                 actionContentDescription = stringResource(R.string.action_settings),
@@ -168,26 +165,25 @@ fun AlbumsScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 60.dp)
+                    .padding(top = 56.dp, end = 8.dp)
                     .zIndex(2f),
                 contentAlignment = Alignment.TopEnd
             ) {
                 GlassPopupReveal(
                     visible = effectiveZMenuOpen,
-                    initialScale = 0.92f,
+                    initialScale = 0.96f,
                     transformOrigin = TransformOrigin(1f, 0f)
                 ) {
                     GlassSurface(
-                        hazeState = hazeState,
-                        shape = RoundedCornerShape(24.dp),
-                        cornerRadiusDp = 24.dp,
-                        blurRadius = 24.dp,
-                        tintOverride = if (LocalGlassColors.current.isDark) Color(0xD112141A) else null,
-                        shadowElevation = 18.dp,
+                        hazeState = null,
+                        shape = RoundedCornerShape(12.dp),
+                        cornerRadiusDp = 12.dp,
+                        tintOverride = if (LocalGlassColors.current.isDark) Color(0xFF1E1E1E) else Color(0xFFFFFFFF),
+                        shadowElevation = 2.dp,
                         borderWidth = 0.5.dp,
-                        accentGlowColor = PrismCyan,
+                        accentGlowColor = null,
                         modifier = Modifier
-                            .widthIn(min = 256.dp, max = 282.dp)
+                            .widthIn(min = 232.dp, max = 264.dp)
                             .testTag("albums_z_dropdown")
                     ) {
                         Box(modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp)) {
@@ -221,111 +217,62 @@ private fun AlbumGlassCard(
 ) {
     val context = LocalContext.current
     val glassColors = LocalGlassColors.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.95f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "album_card_scale"
-    )
-
-    val borderBrush = remember(glassColors.borderTopLeft, glassColors.borderBottomRight) {
-        Brush.linearGradient(
-            colors = listOf(
-                glassColors.borderTopLeft,
-                glassColors.borderBottomRight
-            )
-        )
+    val cover = album.coverPhoto
+    val imageRequest = remember(cover.uriString, cover.sampleDrawableRes, cover.stableKey) {
+        ImageRequest.Builder(context)
+            .data(cover.sampleDrawableRes ?: android.net.Uri.parse(cover.uriString))
+            .size(300, 300)
+            .precision(Precision.INEXACT)
+            .bitmapConfig(Bitmap.Config.RGB_565)
+            .crossfade(false)
+            .allowHardware(true)
+            .memoryCachePolicy(CachePolicy.ENABLED)
+            .diskCachePolicy(CachePolicy.ENABLED)
+            .memoryCacheKey(cover.stableKey)
+            .diskCacheKey(cover.stableKey)
+            .build()
     }
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(0.86f)
-            .then(
-                if (isPressed) {
-                    Modifier.graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                    }
-                } else Modifier
-            )
             .clip(AlbumCardShape)
-            .border(
-                width = 1.dp,
-                brush = borderBrush,
-                shape = AlbumCardShape
-            )
             .clickable(
-                interactionSource = interactionSource,
+                interactionSource = remember { MutableInteractionSource() },
                 indication = LocalIndication.current,
                 onClick = onClick
             )
-            .testTag("album_card_${album.id}")
+            .testTag("album_card_${album.id}"),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        val cover = album.coverPhoto
-        val imageRequest = remember(cover.uriString, cover.sampleDrawableRes) {
-            ImageRequest.Builder(context)
-                .data(cover.sampleDrawableRes ?: android.net.Uri.parse(cover.uriString))
-                .size(480)
-                .bitmapConfig(Bitmap.Config.RGB_565)
-                .crossfade(false)
-                .allowHardware(true)
-                .memoryCacheKey(cover.stableKey)
-                .build()
-        }
-
-        AsyncImage(
-            model = imageRequest,
-            contentDescription = album.name,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
-
-        GlassSurface(
-            hazeState = null,
-            shape = AlbumFooterShape,
-            cornerRadiusDp = 18.dp,
-            accentGlowColor = null,
-            shadowElevation = 0.dp,
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .align(Alignment.BottomCenter)
-                .padding(10.dp)
+                .aspectRatio(1f)
+                .clip(AlbumCardShape)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = album.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = glassColors.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = album.countSummary,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = glassColors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                GlassPillBadge(
-                    text = album.count.toString(),
-                    accentColor = PrismCyan
-                )
-            }
+            AsyncImage(
+                model = imageRequest,
+                contentDescription = album.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
         }
+
+        Text(
+            text = album.name,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+            color = glassColors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = album.count.toString(),
+            style = MaterialTheme.typography.bodySmall,
+            color = glassColors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

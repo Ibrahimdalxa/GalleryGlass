@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -99,217 +100,95 @@ fun GlassBottomBar(
     items: List<GlassTabItem>,
     navBackStackEntry: NavBackStackEntry?,
     visible: Boolean,
-    hazeState: HazeState?,
+    @Suppress("UNUSED_PARAMETER") hazeState: HazeState?,
     onTabSelected: (GlassTabItem, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    if (!visible) return
     val glassColors = LocalGlassColors.current
-    val density = LocalDensity.current
     val currentRoute = navBackStackEntry?.destination?.route ?: GlassbookDestinations.PHOTOS
-    val selectedIndex = items.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
-    val activeAccent = items.getOrNull(selectedIndex)?.accentColor ?: PrismCyan
+    val barBg = if (glassColors.isDark) Color(0xFF0E0E0E) else Color(0xFFFAFAFA)
+    val dividerColor = if (glassColors.isDark) Color(0x1AFFFFFF) else Color(0x14000000)
+    val activeAccent = MaterialTheme.colorScheme.primary
+    val activeIndicatorBg = activeAccent.copy(alpha = if (glassColors.isDark) 0.20f else 0.14f)
 
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
-            slideInVertically(
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                ),
-                initialOffsetY = { it }
-            ),
-        exit = fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
-            slideOutVertically(
-                animationSpec = spring(stiffness = Spring.StiffnessMedium),
-                targetOffsetY = { it }
-            ),
+    Column(
         modifier = modifier
             .fillMaxWidth()
+            .background(barBg)
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 16.dp)
+            .testTag("glass_bottom_nav_bar")
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer {
-                    // Dedicated hardware compositing layer (translateZ(0) / will-change)
-                    clip = false
-                },
-            contentAlignment = Alignment.Center
+                .height(0.5.dp)
+                .background(dividerColor)
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            GlassSurface(
-                hazeState = if (visible) hazeState else null,
-                shape = CircleShape,
-                cornerRadiusDp = 34.dp,
-                blurRadius = 16.dp,
-                accentGlowColor = activeAccent,
-                shadowElevation = 18.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 360.dp)
-                    .testTag("glass_bottom_nav_bar")
-            ) {
-                BoxWithConstraints(
+            items.forEach { item ->
+                val isSelected = item.route == currentRoute
+                val iconTint = if (isSelected) activeAccent else glassColors.textSecondary
+                val labelTint = if (isSelected) glassColors.textPrimary else glassColors.textSecondary
+
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 5.dp)
-                        .height(56.dp)
-                ) {
-                    val tabCount = items.size.coerceAtLeast(1)
-                    val tabWidth = maxWidth / tabCount
-                    val tabWidthPx = with(density) { tabWidth.toPx() }
-
-                    // GPU-only spring sliding transition (no layout pass during animation)
-                    val indicatorTranslationX by animateFloatAsState(
-                        targetValue = tabWidthPx * selectedIndex,
-                        animationSpec = spring(
-                            dampingRatio = 0.78f,
-                            stiffness = 340f
-                        ),
-                        label = "glass_tab_indicator_translation"
-                    )
-
-                    // Refined active pill with 5dp inner padding from top/bottom and soft inner specular highlight
-                    Box(
-                        modifier = Modifier
-                            .graphicsLayer {
-                                translationX = indicatorTranslationX
-                            }
-                            .width(tabWidth)
-                            .fillMaxHeight()
-                            .padding(horizontal = 4.dp, vertical = 5.dp)
-                            .clip(CircleShape)
-                            .drawWithCache {
-                                val radius = size.height * 0.5f
-                                val cornerRadius = CornerRadius(radius, radius)
-                                val fillBrush = Brush.verticalGradient(
-                                    colorStops = if (glassColors.isDark) {
-                                        arrayOf(
-                                            0.0f to Color.White.copy(alpha = 0.16f),
-                                            0.5f to activeAccent.copy(alpha = 0.14f),
-                                            1.0f to Color.White.copy(alpha = 0.06f)
-                                        )
-                                    } else {
-                                        arrayOf(
-                                            0.0f to Color.White.copy(alpha = 0.90f),
-                                            0.6f to Color.White.copy(alpha = 0.60f),
-                                            1.0f to activeAccent.copy(alpha = 0.18f)
-                                        )
-                                    }
-                                )
-                                // Soft inner top specular highlight (rgba(255,255,255,0.1)) with zero outer stroke
-                                val innerSheen = Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = if (glassColors.isDark) 0.12f else 0.50f),
-                                        Color.Transparent
-                                    ),
-                                    startY = 0f,
-                                    endY = size.height * 0.5f
-                                )
-                                onDrawBehind {
-                                    drawRoundRect(brush = fillBrush, cornerRadius = cornerRadius)
-                                    drawRoundRect(brush = innerSheen, cornerRadius = cornerRadius)
-                                }
-                            }
-                    )
-
-                    // Row of tab items with tactile scale press effect & smooth color transitions
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        items.forEach { item ->
-                            val isSelected = item.route == currentRoute
-                            val interactionSource = remember { MutableInteractionSource() }
-                            val isPressed by interactionSource.collectIsPressedAsState()
-
-                            val tabScale by animateFloatAsState(
-                                targetValue = if (isPressed) 0.92f else 1f,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioNoBouncy,
-                                    stiffness = Spring.StiffnessMedium
-                                ),
-                                label = "tab_scale_${item.route}"
-                            )
-
-                            val iconTint by animateColorAsState(
-                                targetValue = if (isSelected) {
-                                    item.accentColor
-                                } else if (glassColors.isDark) {
-                                    Color.White.copy(alpha = 0.45f)
-                                } else {
-                                    glassColors.textSecondary.copy(alpha = 0.72f)
-                                },
-                                animationSpec = tween(durationMillis = 240),
-                                label = "tab_icon_tint_${item.route}"
-                            )
-
-                            val labelTint by animateColorAsState(
-                                targetValue = if (isSelected) {
-                                    glassColors.textPrimary
-                                } else if (glassColors.isDark) {
-                                    Color.White.copy(alpha = 0.45f)
-                                } else {
-                                    glassColors.textSecondary.copy(alpha = 0.72f)
-                                },
-                                animationSpec = tween(durationMillis = 240),
-                                label = "tab_label_tint_${item.route}"
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .graphicsLayer {
-                                        scaleX = tabScale
-                                        scaleY = tabScale
-                                    }
-                                    .clip(CircleShape)
-                                    .semantics {
-                                        this.selected = isSelected
-                                        this.contentDescription = item.label
-                                    }
-                                    .clickable(
-                                        interactionSource = interactionSource,
-                                        indication = LocalIndication.current,
-                                        role = Role.Tab,
-                                        onClick = { onTabSelected(item, isSelected) }
-                                    )
-                                    .testTag("nav_tab_${item.route}"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(
-                                        space = 2.dp,
-                                        alignment = Alignment.CenterVertically
-                                    )
-                                ) {
-                                    Icon(
-                                        imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
-                                        contentDescription = null,
-                                        tint = iconTint,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-
-                                    Text(
-                                        text = item.label,
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontSize = 10.sp,
-                                            lineHeight = 11.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                        ),
-                                        color = labelTint,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
-                            }
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .semantics {
+                            this.selected = isSelected
+                            this.contentDescription = item.label
                         }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = LocalIndication.current,
+                            role = Role.Tab,
+                            onClick = { onTabSelected(item, isSelected) }
+                        )
+                        .testTag("nav_tab_${item.route}"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(52.dp)
+                                .height(28.dp)
+                                .clip(CircleShape)
+                                .then(
+                                    if (isSelected) Modifier.background(activeIndicatorBg) else Modifier
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                                contentDescription = null,
+                                tint = iconTint,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+
+                        Text(
+                            text = item.label,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 11.sp,
+                                lineHeight = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                            ),
+                            color = labelTint,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
                     }
                 }
             }
