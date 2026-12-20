@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="22"
+        android:translateY="22">
+        <!-- Frame: rect(12, 14, 40, 36, rx=9) -->
+        <path
+            android:pathData="M21,14 L43,14 A9,9 0 0 1 52,23 L52,41 A9,9 0 0 1 43,50 L21,50 A9,9 0 0 1 12,41 L12,23 A9,9 0 0 1 21,14 Z"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="3.2"
+            android:strokeLineJoin="round" />
+        <!-- Sun circle: cx=23.5, cy=25.5, r=4 -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M23.5,21.5 A4,4 0 1 0 23.5,29.5 A4,4 0 1 0 23.5,21.5 Z" />
+        <!-- Mountain peaks -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="1.4"
+            android:strokeLineJoin="round"
+            android:pathData="M17,42 L27.5,31.5 L35,38.5 L41.5,32 L47,42 Z" />
+    </group>
+</vector>

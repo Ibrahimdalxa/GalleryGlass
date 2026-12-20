@@ -2,17 +2,20 @@ package com.example
 
 import android.app.Application
 import android.content.ComponentCallbacks2
+import android.os.Build
 import coil.ImageLoader
 import coil.ImageLoaderFactory
-import coil.disk.DiskCache
+import coil.decode.GifDecoder
+import coil.decode.ImageDecoderDecoder
 import coil.decode.VideoFrameDecoder
+import coil.disk.DiskCache
 import coil.imageLoader
 import coil.memory.MemoryCache
 
 /**
  * Application entry point providing a single shared, memory-tuned Coil [ImageLoader] across the
  * entire app (Timeline, Albums, Photo Viewer, and Offline Music artwork) with global
- * [VideoFrameDecoder] registration and automatic OS memory-pressure trimming.
+ * [VideoFrameDecoder] and GIF decoder registration and automatic OS memory-pressure trimming.
  */
 class GlassbookApplication : Application(), ImageLoaderFactory {
 
@@ -20,6 +23,11 @@ class GlassbookApplication : Application(), ImageLoaderFactory {
         return ImageLoader.Builder(this)
             .components {
                 add(VideoFrameDecoder.Factory())
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    add(ImageDecoderDecoder.Factory())
+                } else {
+                    add(GifDecoder.Factory())
+                }
             }
             .memoryCache {
                 MemoryCache.Builder(this)

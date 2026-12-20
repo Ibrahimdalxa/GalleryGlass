@@ -65,7 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.theme.LocalGlassColors
-import com.example.ui.theme.SpaceGroteskFontFamily
+import com.example.ui.theme.BerkshireSwashFamily
 import dev.chrisbanes.haze.HazeState
 
 /**
@@ -191,11 +191,14 @@ fun AboutDeveloperDialog(
                     ) {
                         Text(
                             text = stringResource(R.string.about_dev_name),
-                            fontFamily = SpaceGroteskFontFamily,
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = glassColors.textPrimary,
-                            letterSpacing = 0.4.sp
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontFamily = BerkshireSwashFamily,
+                                fontSize = 20.sp,
+                                lineHeight = 28.sp,
+                                fontWeight = FontWeight.Normal,
+                                letterSpacing = 0.2.sp
+                            ),
+                            color = glassColors.textPrimary
                         )
                         Text(
                             text = stringResource(R.string.about_dev_role),
@@ -243,18 +246,6 @@ fun AboutDeveloperDialog(
                             }
                         },
                         modifier = Modifier.testTag("about_dev_pill_github")
-                    )
-                    ContactGlassPill(
-                        icon = Icons.Outlined.Language,
-                        label = stringResource(R.string.about_dev_portfolio),
-                        onClick = {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://portfolio.dev"))
-                                )
-                            }
-                        },
-                        modifier = Modifier.testTag("about_dev_pill_portfolio")
                     )
                     ContactGlassPill(
                         icon = Icons.Outlined.Email,

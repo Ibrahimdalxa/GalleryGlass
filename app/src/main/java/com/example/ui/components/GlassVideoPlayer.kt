@@ -64,6 +64,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.outlined.AspectRatio
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.ScreenRotation
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -356,6 +357,7 @@ fun GlassVideoPlayerSurface(
     playbackState: VideoPlaybackState,
     isPageTurnActive: Boolean,
     isMuted: Boolean,
+    isInPictureInPictureMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     if (video.isSample && video.sampleDrawableRes != null) {
@@ -376,6 +378,7 @@ fun GlassVideoPlayerSurface(
             playbackState = playbackState,
             isPageTurnActive = isPageTurnActive,
             isMuted = isMuted,
+            isInPictureInPictureMode = isInPictureInPictureMode,
             modifier = modifier
         )
     }
@@ -387,6 +390,7 @@ private fun DeviceMediaPlayerSurface(
     playbackState: VideoPlaybackState,
     isPageTurnActive: Boolean,
     isMuted: Boolean,
+    isInPictureInPictureMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -522,10 +526,11 @@ private fun DeviceMediaPlayerSurface(
         }
     }
 
-    // Pause automatically when app goes to background
+    // Pause automatically when app goes to background (unless active in Picture-in-Picture mode)
+    val latestInPipMode by rememberUpdatedState(isInPictureInPictureMode)
     DisposableEffect(lifecycleOwner, mediaPlayer, isPrepared) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) {
+            if (event == Lifecycle.Event.ON_PAUSE && !latestInPipMode) {
                 runCatching {
                     if (isPrepared && mediaPlayer?.isPlaying == true) {
                         mediaPlayer?.pause()
@@ -905,8 +910,12 @@ fun GlassVideoControlsOverlay(
     hazeState: HazeState,
     onToggleMute: () -> Unit,
     onDismissControlsAfterRatioPick: () -> Unit = {},
+    isInPictureInPictureMode: Boolean = false,
+    onEnterPip: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    if (isInPictureInPictureMode) return
+
     val glassColors = LocalGlassColors.current
     val haptic = LocalHapticFeedback.current
 
@@ -1104,6 +1113,38 @@ fun GlassVideoControlsOverlay(
                                         color = glassColors.textPrimary,
                                         maxLines = 1,
                                         softWrap = false
+                                    )
+                                }
+                            }
+                        }
+
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && onEnterPip != null && !isAspectMenuOpen) {
+                            GlassSurface(
+                                hazeState = if (showTopBar) hazeState else null,
+                                shape = CircleShape,
+                                cornerRadiusDp = 24.dp,
+                                blurRadius = 20.dp,
+                                accentGlowColor = null,
+                                shadowElevation = 12.dp,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        playbackState.closeAspectMenu()
+                                        playbackState.closeSpeedMenu()
+                                        onEnterPip()
+                                    }
+                                    .testTag("viewer_video_pip_button")
+                            ) {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.PictureInPictureAlt,
+                                        contentDescription = "Picture-in-Picture",
+                                        tint = glassColors.textPrimary,
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }

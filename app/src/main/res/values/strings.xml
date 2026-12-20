@@ -32,7 +32,7 @@
     <string name="transition_book_curl">Book Page</string>
     <string name="transition_slide">Slide</string>
     <string name="transition_fade">Fade</string>
-    <string name="settings_include_samples">Sample photos</string>
+    <string name="settings_include_samples">Show demo samples</string>
     <string name="delete_confirm_title">Remove Media?</string>
     <string name="delete_confirm_message">This will remove the item from your GalleryGlass library.</string>
     <string name="delete_confirm_button">Remove</string>
@@ -72,7 +72,6 @@
     <string name="about_dev_bio">Android developer focused on fast, clean, offline-first media apps.</string>
     <string name="about_dev_github">ibrahimdalxa</string>
     <string name="about_dev_github_url">https://github.com/ibrahimdalxa</string>
-    <string name="about_dev_portfolio">Portfolio</string>
     <string name="about_dev_email">Email</string>
     <string name="about_dev_send_email">Send Email</string>
     <string name="about_dev_version">GalleryGlass v1.0</string>

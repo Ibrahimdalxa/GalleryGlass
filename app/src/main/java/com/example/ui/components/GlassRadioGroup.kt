@@ -59,7 +59,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LocalGlassColors
-import com.example.ui.theme.PlusJakartaSansFontFamily
+import com.example.ui.theme.BerkshireSwashFamily
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.hazeChild
@@ -344,12 +344,13 @@ fun <T> GlassRadioGroup(
                 ) {
                     Text(
                         text = option.label,
-                        fontFamily = PlusJakartaSansFontFamily,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.3.sp,
                         color = labelColor,
-                        style = androidx.compose.ui.text.TextStyle(
+                        style = androidx.compose.material3.MaterialTheme.typography.labelLarge.copy(
+                            fontFamily = BerkshireSwashFamily,
+                            fontSize = 13.5.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.Normal,
+                            letterSpacing = 0.2.sp,
                             shadow = if (isSelected) {
                                 androidx.compose.ui.graphics.Shadow(
                                     color = Color.Black.copy(alpha = 0.42f),

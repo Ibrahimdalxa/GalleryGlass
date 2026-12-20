@@ -1,12 +1,14 @@
 package com.example.ui.screens
 
 import android.app.Activity
+import android.app.WallpaperManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -47,11 +49,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DriveFileRenameOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Wallpaper
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,28 +80,36 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
+import com.example.domain.model.ExifMetadata
 import com.example.domain.model.PhotoItem
 import com.example.domain.model.PhotoPalette
 import com.example.domain.model.ViewerTransitionStyle
+import com.example.ui.components.BatchDeleteConfirmDialog
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassIconButton
 import com.example.ui.components.GlassPopupReveal
 import com.example.ui.components.GlassSurface
 import com.example.ui.components.GlassVideoControlsOverlay
 import com.example.ui.components.GlassVideoPlayerSurface
+import com.example.ui.components.OverflowMenuItemRow
 import com.example.ui.components.PageCurlPager
+import com.example.ui.components.RenameInputDialog
 import com.example.ui.components.VideoPlaybackState
 import com.example.ui.components.hazeClean
 import com.example.ui.theme.LocalGlassColors
@@ -114,12 +133,18 @@ fun PhotoViewerScreen(
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     loadBitmapForPhoto: suspend (PhotoItem) -> Bitmap,
+    loadExifMetadata: suspend (PhotoItem) -> ExifMetadata = { ExifMetadata() },
     onIndexChanged: (Int) -> Unit,
     onBack: () -> Unit,
     onToggleFavorite: (PhotoItem) -> Unit,
-    onDeletePhoto: (PhotoItem) -> Unit,
+    onDeletePhoto: (PhotoItem, moveToTrash: Boolean) -> Unit,
     onToggleInfoSheet: (Boolean) -> Unit,
     onOpenSettings: () -> Unit,
+    onEditPhoto: (PhotoItem) -> Unit = {},
+    onRenamePhoto: (PhotoItem, newBaseName: String) -> Unit = { _, _ -> },
+    onLockToVault: (PhotoItem) -> Unit = {},
+    isInPictureInPictureMode: Boolean = false,
+    onEnterVideoPip: (width: Int, height: Int) -> Boolean = { _, _ -> false },
     getCachedBitmapForPhoto: (PhotoItem) -> Bitmap? = { null },
     modifier: Modifier = Modifier
 ) {
@@ -133,6 +158,8 @@ fun PhotoViewerScreen(
 
     var controlsVisible by remember { mutableStateOf(true) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    var showRenameDialog by remember { mutableStateOf(false) }
     var isPageTurnActive by remember { mutableStateOf(false) }
     var isVideoMuted by remember { mutableStateOf(false) }
     var verticalDismissOffsetPx by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
@@ -153,6 +180,8 @@ fun PhotoViewerScreen(
 
     BackHandler {
         when {
+            showRenameDialog -> showRenameDialog = false
+            showOverflowMenu -> showOverflowMenu = false
             showDeleteConfirm -> showDeleteConfirm = false
             isInfoSheetVisible -> onToggleInfoSheet(false)
             videoPlaybackState.isAspectMenuOpen -> {
@@ -233,7 +262,9 @@ fun PhotoViewerScreen(
             !videoPlaybackState.isAspectMenuOpen &&
             !videoPlaybackState.isSpeedMenuOpen &&
             !isInfoSheetVisible &&
-            !showDeleteConfirm
+            !showDeleteConfirm &&
+            !showOverflowMenu &&
+            !showRenameDialog
         ) {
             delay(3_200L)
             controlsVisible = false
@@ -323,19 +354,37 @@ fun PhotoViewerScreen(
                         }
                 )
 
+                if (currentPhoto.isGif && !currentPhoto.isVideo && !isPageTurnActive) {
+                    val gifRequest = remember(currentPhoto.uriString, currentPhoto.sampleDrawableRes) {
+                        ImageRequest.Builder(context)
+                            .data(currentPhoto.sampleDrawableRes ?: Uri.parse(currentPhoto.uriString))
+                            .crossfade(false)
+                            .build()
+                    }
+                    AsyncImage(
+                        model = gifRequest,
+                        contentDescription = currentPhoto.title,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("viewer_animated_gif")
+                    )
+                }
+
                 if (currentPhoto.isVideo) {
                     GlassVideoPlayerSurface(
                         video = currentPhoto,
                         playbackState = videoPlaybackState,
                         isPageTurnActive = isPageTurnActive,
                         isMuted = isVideoMuted,
+                        isInPictureInPictureMode = isInPictureInPictureMode,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
             }
 
             // Floating Apple Liquid Glass Video Transport, Aspect Ratio & Fullscreen Controls
-            if (currentPhoto.isVideo && !isPageTurnActive && !isInfoSheetVisible && !showDeleteConfirm) {
+            if (currentPhoto.isVideo && !isPageTurnActive && !isInfoSheetVisible && !showDeleteConfirm && !isInPictureInPictureMode) {
                 GlassVideoControlsOverlay(
                     videoTitle = currentPhoto.title,
                     playbackState = videoPlaybackState,
@@ -343,6 +392,12 @@ fun PhotoViewerScreen(
                     controlsVisible = controlsVisible,
                     accentColor = currentPalette.dominant,
                     hazeState = viewerHazeState,
+                    isInPictureInPictureMode = isInPictureInPictureMode,
+                    onEnterPip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !currentPhoto.isSample) {
+                        {
+                            onEnterVideoPip(videoPlaybackState.videoWidth, videoPlaybackState.videoHeight)
+                        }
+                    } else null,
                     onToggleMute = { isVideoMuted = !isVideoMuted },
                     onDismissControlsAfterRatioPick = {
                         if (videoPlaybackState.isPlaying) {
@@ -353,9 +408,10 @@ fun PhotoViewerScreen(
                 )
             }
 
-            // Bottom Floating Action Toolbar — hidden in Fullscreen video mode or while Aspect Ratio menu is open
+            // Bottom Floating Action Toolbar — hidden in Fullscreen video mode, PiP, or while Aspect Ratio menu is open
             val showBottomToolbar = controlsVisible &&
                 !isInfoSheetVisible &&
+                !isInPictureInPictureMode &&
                 !videoPlaybackState.isScrubbing &&
                 !videoPlaybackState.isAspectMenuOpen &&
                 !isVideoFullscreen
@@ -469,24 +525,6 @@ fun PhotoViewerScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 GlassIconButton(
-                                    icon = Icons.Outlined.Tune,
-                                    contentDescription = stringResource(R.string.action_settings),
-                                    hazeState = null,
-                                    buttonSize = buttonSize,
-                                    iconSize = iconSize,
-                                    onClick = {
-                                        videoPlaybackState.notifyInteraction()
-                                        onOpenSettings()
-                                    },
-                                    modifier = Modifier.testTag("viewer_settings_button")
-                                )
-                            }
-
-                            Box(
-                                modifier = Modifier.weight(1f),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                GlassIconButton(
                                     icon = Icons.Outlined.DeleteOutline,
                                     contentDescription = stringResource(R.string.action_delete),
                                     hazeState = null,
@@ -501,12 +539,155 @@ fun PhotoViewerScreen(
                                     modifier = Modifier.testTag("viewer_delete_button")
                                 )
                             }
+
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                GlassIconButton(
+                                    icon = Icons.Filled.MoreVert,
+                                    contentDescription = "More actions",
+                                    hazeState = null,
+                                    isActive = showOverflowMenu,
+                                    buttonSize = buttonSize,
+                                    iconSize = iconSize,
+                                    onClick = {
+                                        videoPlaybackState.notifyInteraction()
+                                        showOverflowMenu = true
+                                    },
+                                    modifier = Modifier.testTag("viewer_overflow_button")
+                                )
+
+                                DropdownMenu(
+                                    expanded = showOverflowMenu,
+                                    onDismissRequest = { showOverflowMenu = false },
+                                    modifier = Modifier.background(
+                                        if (glassColors.isDark) Color(0xFF1E1E1E) else Color(0xFFFFFFFF)
+                                    )
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .widthIn(min = 210.dp)
+                                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                                    ) {
+                                        if (!currentPhoto.isSample) {
+                                            OverflowMenuItemRow(
+                                                icon = Icons.Outlined.Edit,
+                                                label = if (currentPhoto.isVideo) "Trim video" else "Edit",
+                                                testTag = "viewer_menu_edit",
+                                                onClick = {
+                                                    showOverflowMenu = false
+                                                    onEditPhoto(currentPhoto)
+                                                }
+                                            )
+                                            OverflowMenuItemRow(
+                                                icon = Icons.Outlined.OpenInNew,
+                                                label = "Open with",
+                                                testTag = "viewer_menu_open_with",
+                                                onClick = {
+                                                    showOverflowMenu = false
+                                                    runCatching {
+                                                        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                                                            setDataAndType(
+                                                                Uri.parse(currentPhoto.uriString),
+                                                                currentPhoto.mimeType
+                                                            )
+                                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                        }
+                                                        context.startActivity(
+                                                            Intent.createChooser(viewIntent, "Open with")
+                                                        )
+                                                    }
+                                                }
+                                            )
+                                            if (!currentPhoto.isVideo) {
+                                                OverflowMenuItemRow(
+                                                    icon = Icons.Outlined.Wallpaper,
+                                                    label = "Set as wallpaper",
+                                                    testTag = "viewer_menu_wallpaper",
+                                                    onClick = {
+                                                        showOverflowMenu = false
+                                                        val mediaUri = Uri.parse(currentPhoto.uriString)
+                                                        runCatching {
+                                                            val wm = WallpaperManager.getInstance(context)
+                                                            val cropIntent = wm.getCropAndSetWallpaperIntent(mediaUri)
+                                                            cropIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                            context.startActivity(cropIntent)
+                                                        }.onFailure {
+                                                            runCatching {
+                                                                val attach = Intent(Intent.ACTION_ATTACH_DATA).apply {
+                                                                    setDataAndType(mediaUri, currentPhoto.mimeType)
+                                                                    putExtra("mimeType", currentPhoto.mimeType)
+                                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                                }
+                                                                context.startActivity(
+                                                                    Intent.createChooser(attach, "Set as wallpaper")
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                )
+                                            }
+                                            OverflowMenuItemRow(
+                                                icon = Icons.Outlined.DriveFileRenameOutline,
+                                                label = "Rename",
+                                                testTag = "viewer_menu_rename",
+                                                onClick = {
+                                                    showOverflowMenu = false
+                                                    showRenameDialog = true
+                                                }
+                                            )
+                                            OverflowMenuItemRow(
+                                                icon = Icons.Outlined.Lock,
+                                                label = "Lock to Vault",
+                                                testTag = "viewer_menu_lock_vault",
+                                                onClick = {
+                                                    showOverflowMenu = false
+                                                    onLockToVault(currentPhoto)
+                                                }
+                                            )
+                                            if (currentPhoto.isVideo && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                                OverflowMenuItemRow(
+                                                    icon = Icons.Outlined.PictureInPictureAlt,
+                                                    label = "Picture-in-Picture",
+                                                    testTag = "viewer_menu_pip",
+                                                    onClick = {
+                                                        showOverflowMenu = false
+                                                        onEnterVideoPip(
+                                                            videoPlaybackState.videoWidth,
+                                                            videoPlaybackState.videoHeight
+                                                        )
+                                                    }
+                                                )
+                                            }
+                                        }
+                                        OverflowMenuItemRow(
+                                            icon = Icons.Outlined.Info,
+                                            label = "Details",
+                                            testTag = "viewer_menu_details",
+                                            onClick = {
+                                                showOverflowMenu = false
+                                                onToggleInfoSheet(true)
+                                            }
+                                        )
+                                        OverflowMenuItemRow(
+                                            icon = Icons.Outlined.Tune,
+                                            label = "Settings",
+                                            testTag = "viewer_menu_settings",
+                                            onClick = {
+                                                showOverflowMenu = false
+                                                onOpenSettings()
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            if (isInfoSheetVisible) {
+            if (isInfoSheetVisible && !isInPictureInPictureMode) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -536,6 +717,7 @@ fun PhotoViewerScreen(
                         PhotoInfoGlassSheet(
                             photo = currentPhoto,
                             palette = currentPalette,
+                            loadExifMetadata = loadExifMetadata,
                             hazeState = viewerHazeState,
                             onClose = { onToggleInfoSheet(false) }
                         )
@@ -543,84 +725,36 @@ fun PhotoViewerScreen(
                 }
             }
 
-            if (showDeleteConfirm) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.50f))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = { showDeleteConfirm = false }
-                        )
-                        .testTag("delete_confirm_scrim"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    GlassPopupReveal(
-                        visible = true,
-                        initialScale = 0.94f
-                    ) {
-                        GlassSurface(
-                            hazeState = null,
-                            shape = RoundedCornerShape(12.dp),
-                            cornerRadiusDp = 12.dp,
-                            tintOverride = if (glassColors.isDark) Color(0xFF1E1E1E) else Color(0xFFFFFFFF),
-                            accentGlowColor = null,
-                            shadowElevation = 2.dp,
-                            borderWidth = 0.5.dp,
-                        modifier = Modifier
-                            .padding(horizontal = 24.dp)
-                            .fillMaxWidth()
-                            .widthIn(max = 400.dp)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = {}
-                            )
-                            .testTag("delete_confirm_dialog")
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(24.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.delete_confirm_title),
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = glassColors.textPrimary
-                            )
-                            Text(
-                                text = stringResource(R.string.delete_confirm_message),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = glassColors.textSecondary
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)
-                            ) {
-                                GlassButton(
-                                    onClick = { showDeleteConfirm = false },
-                                    hazeState = null,
-                                    modifier = Modifier.testTag("delete_cancel_button")
-                                ) {
-                                    Text(text = stringResource(R.string.cancel_button))
-                                }
-                                GlassButton(
-                                    onClick = {
-                                        showDeleteConfirm = false
-                                        onDeletePhoto(currentPhoto)
-                                    },
-                                    isSelected = true,
-                                    accentColor = PrismRose,
-                                    hazeState = null,
-                                    modifier = Modifier.testTag("delete_confirm_button")
-                                ) {
-                                    Text(text = stringResource(R.string.delete_confirm_button))
-                                }
-                            }
-                        }
-                        }
-                    }
-                }
+            if (showDeleteConfirm && !isInPictureInPictureMode) {
+                BatchDeleteConfirmDialog(
+                    selectedCount = 1,
+                    onMoveToTrash = {
+                        showDeleteConfirm = false
+                        onDeletePhoto(currentPhoto, true)
+                    },
+                    onDeletePermanently = {
+                        showDeleteConfirm = false
+                        onDeletePhoto(currentPhoto, false)
+                    },
+                    onDismiss = { showDeleteConfirm = false }
+                )
+            }
+
+            if (showRenameDialog && !isInPictureInPictureMode) {
+                val dotIdx = currentPhoto.title.lastIndexOf('.')
+                val baseName = if (dotIdx > 0) currentPhoto.title.substring(0, dotIdx) else currentPhoto.title
+                val ext = if (dotIdx > 0) currentPhoto.title.substring(dotIdx) else ""
+                RenameInputDialog(
+                    title = "Rename file",
+                    initialValue = baseName,
+                    extensionHint = ext,
+                    confirmLabel = "Rename",
+                    onConfirm = { newBase ->
+                        showRenameDialog = false
+                        onRenamePhoto(currentPhoto, newBase)
+                    },
+                    onDismiss = { showRenameDialog = false }
+                )
             }
         }
     }
@@ -685,13 +819,19 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 private fun PhotoInfoGlassSheet(
     photo: PhotoItem,
     palette: PhotoPalette,
+    loadExifMetadata: suspend (PhotoItem) -> ExifMetadata,
     hazeState: HazeState,
     onClose: () -> Unit
 ) {
+    val context = LocalContext.current
     val glassColors = LocalGlassColors.current
     val formattedDate = remember(photo.dateTakenMillis) {
         SimpleDateFormat("EEE, MMM d, yyyy • h:mm a", Locale.US)
             .format(Date(photo.dateTakenMillis))
+    }
+    var exif by remember(photo.stableKey) { mutableStateOf<ExifMetadata?>(null) }
+    LaunchedEffect(photo.stableKey) {
+        exif = loadExifMetadata(photo)
     }
 
     GlassSurface(
@@ -759,11 +899,18 @@ private fun PhotoInfoGlassSheet(
                     label = stringResource(R.string.info_date),
                     value = formattedDate
                 )
-                MetadataRow(
-                    label = stringResource(R.string.info_resolution),
-                    value = "${photo.resolutionText} (${photo.mimeType.uppercase(Locale.US)})"
-                )
-                if (photo.isVideo) {
+                if (photo.hasValidResolution) {
+                    MetadataRow(
+                        label = stringResource(R.string.info_resolution),
+                        value = "${photo.resolutionText} (${photo.mimeType.uppercase(Locale.US)})"
+                    )
+                } else {
+                    MetadataRow(
+                        label = "Format",
+                        value = photo.mimeType.uppercase(Locale.US)
+                    )
+                }
+                if (photo.isVideo && photo.durationMs > 0L) {
                     MetadataRow(
                         label = "Duration",
                         value = photo.formattedDuration
@@ -781,6 +928,64 @@ private fun PhotoInfoGlassSheet(
                     label = stringResource(R.string.info_path),
                     value = photo.relativePath + photo.title
                 )
+
+                val loadedExif = exif
+                if (loadedExif != null && (loadedExif.hasAnyCameraInfo || loadedExif.hasLocation)) {
+                    HorizontalDivider(
+                        thickness = 0.6.dp,
+                        color = glassColors.textSecondary.copy(alpha = 0.22f),
+                        modifier = Modifier.padding(vertical = 2.dp)
+                    )
+                    loadedExif.cameraMakeModel?.let {
+                        MetadataRow(label = "Camera", value = it)
+                    }
+                    val lensLine = listOfNotNull(
+                        loadedExif.focalLength,
+                        loadedExif.aperture,
+                        loadedExif.shutterSpeed,
+                        loadedExif.iso
+                    ).joinToString(" • ")
+                    if (lensLine.isNotEmpty()) {
+                        MetadataRow(label = "Exposure", value = lensLine)
+                    }
+                    loadedExif.flashStatus?.let {
+                        MetadataRow(label = "Flash", value = it)
+                    }
+                    if (loadedExif.hasLocation) {
+                        val lat = loadedExif.latitude!!
+                        val lng = loadedExif.longitude!!
+                        val coords = String.format(Locale.US, "%.5f, %.5f", lat, lng)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    runCatching {
+                                        val geoUri = Uri.parse("geo:$lat,$lng?q=$lat,$lng")
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, geoUri))
+                                    }
+                                }
+                                .padding(vertical = 2.dp)
+                                .testTag("info_gps_row"),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Text(
+                                text = "Location",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = glassColors.textSecondary,
+                                modifier = Modifier.width(108.dp)
+                            )
+                            Text(
+                                text = coords,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.primary,
+                                textDecoration = TextDecoration.Underline,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

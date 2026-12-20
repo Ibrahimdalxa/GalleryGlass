@@ -1,8 +1,59 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/img_launcher_icon_fg_1794908637871"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- GalleryGlass 64x64 logo centered cleanly inside the 66dp adaptive icon safe zone -->
+    <group
+        android:translateX="22"
+        android:translateY="22">
+        <!-- Rounded gradient backdrop: rect(2, 2, 60, 60, rx=16) -->
+        <path android:pathData="M18,2 L46,2 A16,16 0 0 1 62,18 L62,46 A16,16 0 0 1 46,62 L18,62 A16,16 0 0 1 2,46 L2,18 A16,16 0 0 1 18,2 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="2"
+                    android:startY="2"
+                    android:endX="62"
+                    android:endY="62">
+                    <item android:offset="0" android:color="#FF6B4EFF" />
+                    <item android:offset="1" android:color="#FF3B82F6" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <!-- Frosted inner glass frame: rect(12, 14, 40, 36, rx=9) -->
+        <path
+            android:pathData="M21,14 L43,14 A9,9 0 0 1 52,23 L52,41 A9,9 0 0 1 43,50 L21,50 A9,9 0 0 1 12,41 L12,23 A9,9 0 0 1 21,14 Z"
+            android:strokeWidth="2"
+            android:strokeColor="#B8FFFFFF">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="12"
+                    android:startY="14"
+                    android:endX="12"
+                    android:endY="50">
+                    <item android:offset="0" android:color="#4DFFFFFF" />
+                    <item android:offset="1" android:color="#1AFFFFFF" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <!-- Sun circle: cx=23.5, cy=25.5, r=4.5 -->
+        <path
+            android:fillColor="#F2FFFFFF"
+            android:pathData="M23.5,21 A4.5,4.5 0 1 0 23.5,30 A4.5,4.5 0 1 0 23.5,21 Z" />
+        <!-- Mountain peaks -->
+        <path
+            android:fillColor="#F2FFFFFF"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="1.2"
+            android:strokeLineJoin="round"
+            android:pathData="M16,42 L27.5,30.5 L35,38 L41.5,31.5 L48,42 Z" />
+        <!-- Top glass sheen highlight: rect(15, 17, 34, 10, rx=5) -->
+        <path
+            android:fillColor="#29FFFFFF"
+            android:pathData="M20,17 L44,17 A5,5 0 0 1 49,22 L49,22 A5,5 0 0 1 44,27 L20,27 A5,5 0 0 1 15,22 L15,22 A5,5 0 0 1 20,17 Z" />
+    </group>
+</vector>

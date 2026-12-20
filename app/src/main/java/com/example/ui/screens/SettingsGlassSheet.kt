@@ -78,11 +78,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.R
+import com.example.domain.model.ThemeMode
 import com.example.domain.model.ViewerTransitionStyle
 import com.example.ui.components.GlassRadioGroup
 import com.example.ui.components.GlassRadioOption
 import com.example.ui.components.GlassRadioPresets
-import com.example.ui.theme.SpaceGroteskFontFamily
+import com.example.ui.theme.BerkshireSwashFamily
 import dev.chrisbanes.haze.HazeState
 
 /**
@@ -94,12 +95,16 @@ import dev.chrisbanes.haze.HazeState
 @Composable
 fun SettingsGlassSheet(
     currentTransitionStyle: ViewerTransitionStyle,
+    currentThemeMode: ThemeMode = ThemeMode.SYSTEM,
     includeCuratedShowcase: Boolean,
     hapticFeedbackEnabled: Boolean,
+    excludedAlbums: List<Pair<String, String>> = emptyList(),
     @Suppress("UNUSED_PARAMETER") hazeState: HazeState,
     onSelectTransitionStyle: (ViewerTransitionStyle) -> Unit,
+    onSelectThemeMode: (ThemeMode) -> Unit = {},
     onToggleShowcase: (Boolean) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
+    onUnhideAlbum: (String) -> Unit = {},
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -177,15 +182,19 @@ fun SettingsGlassSheet(
                 } else {
                     MainSettingsContent(
                         currentTransitionStyle = currentTransitionStyle,
+                        currentThemeMode = currentThemeMode,
                         includeCuratedShowcase = includeCuratedShowcase,
                         hapticFeedbackEnabled = hapticFeedbackEnabled,
+                        excludedAlbums = excludedAlbums,
                         cardUnselectedBg = cardUnselectedBg,
                         cardSelectedBg = cardSelectedBg,
                         closeButtonBg = closeButtonBg,
                         subtleBorderColor = subtleBorderColor,
                         onSelectTransitionStyle = onSelectTransitionStyle,
+                        onSelectThemeMode = onSelectThemeMode,
                         onToggleShowcase = onToggleShowcase,
                         onToggleHaptics = onToggleHaptics,
+                        onUnhideAlbum = onUnhideAlbum,
                         onOpenAboutCredits = { showAboutCredits = true },
                         onDismiss = onDismiss
                     )
@@ -198,15 +207,19 @@ fun SettingsGlassSheet(
 @Composable
 private fun MainSettingsContent(
     currentTransitionStyle: ViewerTransitionStyle,
+    currentThemeMode: ThemeMode,
     includeCuratedShowcase: Boolean,
     hapticFeedbackEnabled: Boolean,
+    excludedAlbums: List<Pair<String, String>>,
     cardUnselectedBg: Color,
     cardSelectedBg: Color,
     closeButtonBg: Color,
     subtleBorderColor: Color,
     onSelectTransitionStyle: (ViewerTransitionStyle) -> Unit,
+    onSelectThemeMode: (ThemeMode) -> Unit,
     onToggleShowcase: (Boolean) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
+    onUnhideAlbum: (String) -> Unit,
     onOpenAboutCredits: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -317,6 +330,48 @@ private fun MainSettingsContent(
             color = subtleBorderColor
         )
 
+        // App Theme selector (System / Dark / Light)
+        Text(
+            text = "Theme",
+            style = MaterialTheme.typography.labelLarge,
+            color = colorScheme.primary
+        )
+        val themeOptions = remember {
+            listOf(
+                GlassRadioOption(
+                    value = ThemeMode.SYSTEM,
+                    label = ThemeMode.SYSTEM.label,
+                    style = GlassRadioPresets.Silver,
+                    testTag = "theme_option_${ThemeMode.SYSTEM.name}"
+                ),
+                GlassRadioOption(
+                    value = ThemeMode.DARK,
+                    label = ThemeMode.DARK.label,
+                    style = GlassRadioPresets.Platinum,
+                    testTag = "theme_option_${ThemeMode.DARK.name}"
+                ),
+                GlassRadioOption(
+                    value = ThemeMode.LIGHT,
+                    label = ThemeMode.LIGHT.label,
+                    style = GlassRadioPresets.Gold,
+                    testTag = "theme_option_${ThemeMode.LIGHT.name}"
+                )
+            )
+        }
+        GlassRadioGroup(
+            options = themeOptions,
+            selectedValue = currentThemeMode,
+            onSelect = onSelectThemeMode,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_theme_radio_group")
+        )
+
+        HorizontalDivider(
+            thickness = 1.dp,
+            color = subtleBorderColor
+        )
+
         // Haptic feedback toggle
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -352,7 +407,7 @@ private fun MainSettingsContent(
             )
         }
 
-        // Curated GalleryGlass Showcase toggle
+        // Optional demo samples toggle (off by default)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -370,7 +425,7 @@ private fun MainSettingsContent(
                     color = colorScheme.onSurface
                 )
                 Text(
-                    text = "Include 8 high-resolution showcase photos alongside device MediaStore",
+                    text = "Optional built-in demo photos for previewing layouts",
                     style = MaterialTheme.typography.bodySmall,
                     color = colorScheme.onSurfaceVariant
                 )
@@ -385,6 +440,63 @@ private fun MainSettingsContent(
                     uncheckedTrackColor = cardUnselectedBg
                 )
             )
+        }
+
+        if (excludedAlbums.isNotEmpty()) {
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = subtleBorderColor
+            )
+            Text(
+                text = "Hidden folders",
+                style = MaterialTheme.typography.labelLarge,
+                color = colorScheme.primary
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(cardUnselectedBg)
+                    .border(1.dp, subtleBorderColor, RoundedCornerShape(16.dp))
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                    .testTag("settings_hidden_folders_list")
+            ) {
+                excludedAlbums.forEachIndexed { index, (albumId, albumName) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = albumName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp)
+                        )
+                        FilledTonalButton(
+                            onClick = { onUnhideAlbum(albumId) },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .heightIn(min = 36.dp)
+                                .testTag("unhide_folder_$albumId")
+                        ) {
+                            Text(
+                                text = "Unhide",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
+                    if (index < excludedAlbums.lastIndex) {
+                        HorizontalDivider(thickness = 0.5.dp, color = subtleBorderColor)
+                    }
+                }
+            }
         }
 
         HorizontalDivider(
@@ -576,9 +688,12 @@ private fun AboutCreditsContent(
 
             Text(
                 text = stringResource(R.string.app_name),
-                fontFamily = SpaceGroteskFontFamily,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontFamily = BerkshireSwashFamily,
+                    fontSize = 26.sp,
+                    lineHeight = 34.sp,
+                    fontWeight = FontWeight.Normal
+                ),
                 color = colorScheme.onSurface
             )
 

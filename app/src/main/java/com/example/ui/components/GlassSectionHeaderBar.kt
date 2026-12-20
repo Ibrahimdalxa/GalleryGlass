@@ -15,12 +15,14 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -41,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
@@ -57,11 +60,12 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.theme.LocalGlassColors
-import com.example.ui.theme.SpaceGroteskFontFamily
+import com.example.ui.theme.BerkshireSwashFamily
 import dev.chrisbanes.haze.HazeState
 
 /**
@@ -70,7 +74,7 @@ import dev.chrisbanes.haze.HazeState
  *   `[  Photos                            ]  ( Z )`
  *
  * - Left pill (`weight(1f)`, `52.dp` height, `CircleShape`): frosted Liquid Glass capsule with
- *   bold wide `SpaceGrotesk` title aligned cleanly to the start and generous negative space.
+ *   `Berkshire Swash` title aligned cleanly to the start and generous negative space.
  * - Right badge (`52.dp` circle, `12.dp` gap): matching frosted Liquid Glass circle housing either
  *   the bespoke bold geometric `Z` sort mark or an optional Material icon (e.g. Settings).
  */
@@ -87,22 +91,41 @@ fun GlassSectionHeaderBar(
     onHeaderClick: (() -> Unit)? = null,
     headerTestTag: String? = null,
     actionTestTag: String? = null,
+    applyStatusBarsPadding: Boolean = true,
+    drawGradientBackdrop: Boolean = true,
+    bottomFadeHeight: Dp = 18.dp,
     trailingPillContent: (@Composable RowScope.() -> Unit)? = null,
     customPillContent: (@Composable BoxScope.() -> Unit)? = null
 ) {
     val glassColors = LocalGlassColors.current
-    val barBg = if (glassColors.isDark) Color(0xFF000000) else Color(0xFFFFFFFF)
-    val dividerColor = if (glassColors.isDark) Color(0x1AFFFFFF) else Color(0x14000000)
+    val topGradientBrush = remember(glassColors.isDark) {
+        if (glassColors.isDark) {
+            Brush.verticalGradient(
+                0.0f to Color(0xCC000000),
+                0.58f to Color(0x66000000),
+                1.0f to Color(0x00000000)
+            )
+        } else {
+            Brush.verticalGradient(
+                0.0f to Color(0xCCFFFFFF),
+                0.58f to Color(0x66FFFFFF),
+                1.0f to Color(0x00FFFFFF)
+            )
+        }
+    }
     val resolvedActionTint = if (isActionActive) accentColor else glassColors.textPrimary
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(barBg)
+            .then(
+                if (drawGradientBackdrop) Modifier.background(topGradientBrush) else Modifier
+            )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(if (applyStatusBarsPadding) Modifier.statusBarsPadding() else Modifier)
                 .height(56.dp)
                 .padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -139,11 +162,13 @@ fun GlassSectionHeaderBar(
                 ) {
                     Text(
                         text = title,
-                        fontFamily = SpaceGroteskFontFamily,
-                        fontSize = 21.sp,
-                        lineHeight = 26.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = (-0.2).sp,
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontFamily = BerkshireSwashFamily,
+                            fontSize = 22.sp,
+                            lineHeight = 30.sp,
+                            fontWeight = FontWeight.Normal,
+                            letterSpacing = 0.sp
+                        ),
                         color = glassColors.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -190,7 +215,9 @@ fun GlassSectionHeaderBar(
                 }
             }
         }
-        HorizontalDivider(thickness = 0.5.dp, color = dividerColor)
+        if (drawGradientBackdrop && bottomFadeHeight > 0.dp) {
+            Spacer(modifier = Modifier.height(bottomFadeHeight))
+        }
     }
 }
 

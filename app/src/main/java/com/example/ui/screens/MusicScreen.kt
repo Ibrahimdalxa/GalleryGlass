@@ -155,8 +155,9 @@ fun MusicScreen(
 ) {
     val glassColors = LocalGlassColors.current
     val statusBarTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val hasMiniPlayer = uiState.currentTrack != null
-    val bottomContentPadding = if (hasMiniPlayer) 208.dp else 132.dp
+    val bottomContentPadding = (if (hasMiniPlayer) 184.dp else 104.dp) + navBarBottomPadding
     val showFullHeader = uiState.hasAudioPermission && uiState.allTracks.isNotEmpty()
     var isSortMenuOpen by remember { mutableStateOf(false) }
     var isSearchExpanded by remember { mutableStateOf(uiState.searchQuery.isNotEmpty()) }
@@ -487,7 +488,7 @@ fun MusicScreen(
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 94.dp)
+                .padding(bottom = 98.dp)
                 .widthIn(max = 540.dp)
         ) {
             val isTrackPresent = uiState.currentTrack != null
@@ -514,10 +515,7 @@ private fun MusicCompactHeader(
     modifier: Modifier = Modifier
 ) {
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+        modifier = modifier.fillMaxWidth()
     ) {
         GlassSectionHeaderBar(
             title = stringResource(R.string.nav_music),
@@ -552,21 +550,36 @@ private fun MusicTopControlBar(
     modifier: Modifier = Modifier
 ) {
     val glassColors = LocalGlassColors.current
+    val statusBarTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val tabs = remember { MusicBrowseTab.entries }
     val selectedIdx = tabs.indexOf(activeTab).coerceAtLeast(0)
     val showSearchField = isSearchExpanded || searchQuery.isNotEmpty()
+    val topGradientBrush = remember(glassColors.isDark) {
+        if (glassColors.isDark) {
+            Brush.verticalGradient(
+                0.0f to Color(0xCC000000),
+                0.70f to Color(0x66000000),
+                1.0f to Color(0x00000000)
+            )
+        } else {
+            Brush.verticalGradient(
+                0.0f to Color(0xCCFFFFFF),
+                0.70f to Color(0x66FFFFFF),
+                1.0f to Color(0x00FFFFFF)
+            )
+        }
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(if (glassColors.isDark) Color(0xFF000000) else Color(0xFFFFFFFF))
-            .windowInsetsPadding(WindowInsets.statusBars)
+            .background(topGradientBrush)
     ) {
         Column(
             modifier = Modifier.zIndex(1f),
             verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
-            // Row 1: Unified minimalist "Music" pill (with 1-tap inline search) + detached circular Z-sort badge
+            // Row 1: Unified minimalist "Music" header with inline search and menu
             GlassSectionHeaderBar(
                 title = stringResource(R.string.nav_music),
                 accentColor = PrismCyan,
@@ -578,6 +591,8 @@ private fun MusicTopControlBar(
                 isActionActive = isSortMenuOpen,
                 headerTestTag = "music_search_bar",
                 actionTestTag = "music_sort_button",
+                applyStatusBarsPadding = true,
+                drawGradientBackdrop = false,
                 trailingPillContent = if (!showSearchField) {
                     {
                         Box(
@@ -666,12 +681,11 @@ private fun MusicTopControlBar(
                 }
             )
 
-            // Row 2: Clean native segmented underline tab bar (zero bouncy glider or glow)
+            // Row 2: Clean native segmented underline tab bar over shared translucent gradient
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
-                    .background(if (glassColors.isDark) Color(0xFF000000) else Color(0xFFFFFFFF))
                     .testTag("music_browse_tabs"),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -724,19 +738,14 @@ private fun MusicTopControlBar(
                     }
                 }
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(0.5.dp)
-                    .background(if (glassColors.isDark) Color(0x1AFFFFFF) else Color(0x14000000))
-            )
+            Spacer(modifier = Modifier.height(18.dp))
         }
 
-        // Floating Liquid Glass Sort Dropdown
+        // Floating Sort Dropdown
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 60.dp)
+                .padding(top = statusBarTopPadding + 56.dp, end = 8.dp)
                 .zIndex(2f),
             contentAlignment = Alignment.TopEnd
         ) {

@@ -1,6 +1,11 @@
 package com.example.ui
 
 import android.Manifest
+import android.app.Activity
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -27,19 +32,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Collections
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material.icons.outlined.Collections
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material.icons.outlined.VideoLibrary
+import com.example.R
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,16 +66,24 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.ui.components.AboutDeveloperDialog
+import com.example.ui.components.AlbumPickerSheet
+import com.example.ui.components.BatchDeleteConfirmDialog
 import com.example.ui.components.GlassBottomBar
 import com.example.ui.components.GlassTabItem
 import com.example.ui.components.GlassbookDestinations
 import com.example.ui.components.MusicNowPlayingSheet
+import com.example.ui.components.SelectionBatchActionBar
 import com.example.ui.screens.AlbumsScreen
+import com.example.ui.screens.CleanupScreen
+import com.example.ui.screens.EditorScreen
 import com.example.ui.screens.MusicScreen
 import com.example.ui.screens.PhotoViewerScreen
 import com.example.ui.screens.SettingsGlassSheet
 import com.example.ui.screens.TimelineScreen
+import com.example.ui.screens.TrashScreen
+import com.example.ui.screens.VaultScreen
 import com.example.domain.model.MediaFilter
+import com.example.domain.model.MediaItem
 import com.example.domain.model.ViewerTransitionStyle
 import com.example.ui.theme.LocalGlassColors
 import com.example.ui.theme.PrismAmber
@@ -92,9 +102,18 @@ import kotlinx.coroutines.launch
 @Composable
 fun GlassbookApp(
     viewModel: GalleryViewModel,
-    musicViewModel: MusicViewModel
+    musicViewModel: MusicViewModel,
+    isInPictureInPictureMode: Boolean = false,
+    onEnterVideoPip: (width: Int, height: Int) -> Boolean = { _, _ -> false }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val trashedItems by viewModel.trashedItems.collectAsStateWithLifecycle()
+    val isTrashLoading by viewModel.isTrashLoading.collectAsStateWithLifecycle()
+    val vaultItems by viewModel.vaultItems.collectAsStateWithLifecycle()
+    val vaultError by viewModel.vaultError.collectAsStateWithLifecycle()
+    val cleanupResult by viewModel.cleanupResult.collectAsStateWithLifecycle()
+    val isCleanupScanning by viewModel.isCleanupScanning.collectAsStateWithLifecycle()
     val musicUiState by musicViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -119,45 +138,69 @@ fun GlassbookApp(
     }
     val openSettingsSheet: () -> Unit = { viewModel.setSettingsSheetVisible(true) }
     var isAboutDeveloperOpen by remember { mutableStateOf(false) }
+    var isAlbumPickerOpen by remember { mutableStateOf(false) }
+    var isBatchDeleteDialogOpen by remember { mutableStateOf(false) }
+    var isTrashOpen by remember { mutableStateOf(false) }
+    var isVaultOpen by remember { mutableStateOf(false) }
+    var isCleanupOpen by remember { mutableStateOf(false) }
+    var editingItem by remember { mutableStateOf<MediaItem?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
     val openAboutDeveloper = { isAboutDeveloperOpen = true }
-    val suppressMenus = isAboutDeveloperOpen || uiState.isSettingsSheetVisible
+    val openTrash = { isTrashOpen = true }
+    val openVault = {
+        viewModel.setSettingsSheetVisible(false)
+        isVaultOpen = true
+    }
+    val openCleanup = { isCleanupOpen = true }
+    val suppressMenus = isAboutDeveloperOpen || uiState.isSettingsSheetVisible || isAlbumPickerOpen ||
+        isBatchDeleteDialogOpen || isTrashOpen || isVaultOpen || isCleanupOpen || editingItem != null
+    val selectedItems = remember(uiState.allPhotos, uiState.selectedIds) {
+        if (uiState.selectedIds.isEmpty()) emptyList()
+        else uiState.allPhotos.filter { it.id in uiState.selectedIds }
+    }
+    val allSelectedFavorited = remember(selectedItems) {
+        selectedItems.isNotEmpty() && selectedItems.all { it.isFavorite }
+    }
+
+    LaunchedEffect(uiState.isSelectionMode) {
+        if (!uiState.isSelectionMode) {
+            isAlbumPickerOpen = false
+            isBatchDeleteDialogOpen = false
+        }
+    }
 
     val tabItems = remember {
         listOf(
             GlassTabItem(
                 route = GlassbookDestinations.PHOTOS,
                 label = "Photos",
-                selectedIcon = Icons.Filled.PhotoLibrary,
-                unselectedIcon = Icons.Outlined.PhotoLibrary,
-                accentColor = PrismCyan
+                selectedIconRes = R.drawable.ic_nav_photos_filled,
+                unselectedIconRes = R.drawable.ic_nav_photos_outlined
             ),
             GlassTabItem(
                 route = GlassbookDestinations.VIDEOS,
                 label = "Videos",
-                selectedIcon = Icons.Filled.VideoLibrary,
-                unselectedIcon = Icons.Outlined.VideoLibrary,
-                accentColor = PrismCyan
+                selectedIconRes = R.drawable.ic_nav_videos_filled,
+                unselectedIconRes = R.drawable.ic_nav_videos_outlined
             ),
             GlassTabItem(
                 route = GlassbookDestinations.ALBUMS,
                 label = "Albums",
-                selectedIcon = Icons.Filled.Collections,
-                unselectedIcon = Icons.Outlined.Collections,
-                accentColor = PrismCyan
+                selectedIconRes = R.drawable.ic_nav_albums_filled,
+                unselectedIconRes = R.drawable.ic_nav_albums_center,
+                isCenterButton = true
             ),
             GlassTabItem(
                 route = GlassbookDestinations.FAVORITES,
-                label = "Favorites",
-                selectedIcon = Icons.Filled.Favorite,
-                unselectedIcon = Icons.Outlined.FavoriteBorder,
-                accentColor = PrismCyan
+                label = "Favs",
+                selectedIconRes = R.drawable.ic_nav_favs_filled,
+                unselectedIconRes = R.drawable.ic_nav_favs_outlined
             ),
             GlassTabItem(
                 route = GlassbookDestinations.MUSIC,
                 label = "Music",
-                selectedIcon = Icons.Filled.MusicNote,
-                unselectedIcon = Icons.Outlined.MusicNote,
-                accentColor = PrismCyan
+                selectedIconRes = R.drawable.ic_nav_music_filled,
+                unselectedIconRes = R.drawable.ic_nav_music_outlined
             )
         )
     }
@@ -203,8 +246,14 @@ fun GlassbookApp(
 
     val deleteRequestLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
-    ) {
-        // ContentObserver automatically emits the updated media list after system deletion completes
+    ) { result ->
+        viewModel.onDeleteRequestResult(result.resultCode == Activity.RESULT_OK)
+    }
+
+    val writeRequestLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        viewModel.onWriteRequestResult(result.resultCode == Activity.RESULT_OK)
     }
 
     LaunchedEffect(viewModel) {
@@ -214,6 +263,22 @@ fun GlassbookApp(
                     IntentSenderRequest.Builder(intentSender).build()
                 )
             }
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.writeIntentSenderRequests.collectLatest { intentSender ->
+            runCatching {
+                writeRequestLauncher.launch(
+                    IntentSenderRequest.Builder(intentSender).build()
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.snackbarMessages.collect { message ->
+            snackbarHostState.showSnackbar(message)
         }
     }
 
@@ -245,6 +310,7 @@ fun GlassbookApp(
     }
 
     BackHandler(enabled = !uiState.isViewerOpen && !musicUiState.isPlayerSheetOpen && uiState.selectedAlbumId != null) {
+        viewModel.setSearchQuery("")
         viewModel.openAlbum(null)
     }
 
@@ -293,6 +359,21 @@ fun GlassbookApp(
                                     viewModel.setIncludeCuratedShowcase(enabled)
                                 },
                                 onClearAlbumFilter = { viewModel.openAlbum(null) },
+                                selectedIds = uiState.selectedIds,
+                                onToggleSelection = { id -> viewModel.toggleSelection(id) },
+                                onToggleSelectGroup = { ids -> viewModel.toggleSelectGroup(ids) },
+                                onToggleSelectAllVisible = { items -> viewModel.toggleSelectAllVisible(items) },
+                                onApplyDragSelection = { toSelect, toDeselect ->
+                                    viewModel.applyDragSelection(toSelect, toDeselect)
+                                },
+                                onClearSelection = { viewModel.clearSelection() },
+                                searchQuery = searchQuery,
+                                onSearchQueryChanged = { viewModel.setSearchQuery(it) },
+                                activeQuickFilter = uiState.activeQuickFilter,
+                                onSelectQuickFilter = { viewModel.setQuickFilterChip(it) },
+                                onOpenTrash = openTrash,
+                                onOpenVault = openVault,
+                                onOpenCleanup = openCleanup,
                                 isBookPageView = isBookPageView,
                                 onToggleBookPageView = toggleBookPageView,
                                 onOpenSettings = openSettingsSheet,
@@ -337,6 +418,19 @@ fun GlassbookApp(
                                     viewModel.setIncludeCuratedShowcase(enabled)
                                 },
                                 onClearAlbumFilter = { viewModel.openAlbum(null) },
+                                selectedIds = uiState.selectedIds,
+                                onToggleSelection = { id -> viewModel.toggleSelection(id) },
+                                onToggleSelectGroup = { ids -> viewModel.toggleSelectGroup(ids) },
+                                onToggleSelectAllVisible = { items -> viewModel.toggleSelectAllVisible(items) },
+                                onApplyDragSelection = { toSelect, toDeselect ->
+                                    viewModel.applyDragSelection(toSelect, toDeselect)
+                                },
+                                onClearSelection = { viewModel.clearSelection() },
+                                searchQuery = searchQuery,
+                                onSearchQueryChanged = { viewModel.setSearchQuery(it) },
+                                onOpenTrash = openTrash,
+                                onOpenVault = openVault,
+                                onOpenCleanup = openCleanup,
                                 isBookPageView = isBookPageView,
                                 onToggleBookPageView = toggleBookPageView,
                                 onOpenSettings = openSettingsSheet,
@@ -362,6 +456,13 @@ fun GlassbookApp(
                                     albums = uiState.albums,
                                     hazeState = mainHazeState,
                                     onAlbumClick = { album -> viewModel.openAlbum(album.id) },
+                                    onOpenTrash = openTrash,
+                                    onOpenVault = openVault,
+                                    onOpenCleanup = openCleanup,
+                                    onTogglePinAlbum = { albumId -> viewModel.togglePinAlbum(albumId) },
+                                    onHideAlbum = { albumId -> viewModel.setAlbumExcluded(albumId, true) },
+                                    onRenameAlbum = { albumId, newName -> viewModel.requestRenameAlbum(albumId, newName) },
+                                    onDeleteAlbum = { albumId, moveToTrash -> viewModel.requestDeleteAlbum(albumId, moveToTrash) },
                                     isBookPageView = isBookPageView,
                                     onToggleBookPageView = toggleBookPageView,
                                     onOpenSettings = openSettingsSheet,
@@ -393,7 +494,20 @@ fun GlassbookApp(
                                     onToggleShowcase = { enabled ->
                                         viewModel.setIncludeCuratedShowcase(enabled)
                                     },
-                                    onClearAlbumFilter = { viewModel.openAlbum(null) },
+                                    onClearAlbumFilter = {
+                                        viewModel.setSearchQuery("")
+                                        viewModel.openAlbum(null)
+                                    },
+                                    selectedIds = uiState.selectedIds,
+                                    onToggleSelection = { id -> viewModel.toggleSelection(id) },
+                                    onToggleSelectGroup = { ids -> viewModel.toggleSelectGroup(ids) },
+                                    onToggleSelectAllVisible = { items -> viewModel.toggleSelectAllVisible(items) },
+                                    onApplyDragSelection = { toSelect, toDeselect ->
+                                        viewModel.applyDragSelection(toSelect, toDeselect)
+                                    },
+                                    onClearSelection = { viewModel.clearSelection() },
+                                    searchQuery = searchQuery,
+                                    onSearchQueryChanged = { viewModel.setSearchQuery(it) },
                                     isBookPageView = isBookPageView,
                                     onToggleBookPageView = toggleBookPageView,
                                     onOpenSettings = openSettingsSheet,
@@ -439,6 +553,19 @@ fun GlassbookApp(
                                     viewModel.setIncludeCuratedShowcase(enabled)
                                 },
                                 onClearAlbumFilter = { viewModel.openAlbum(null) },
+                                selectedIds = uiState.selectedIds,
+                                onToggleSelection = { id -> viewModel.toggleSelection(id) },
+                                onToggleSelectGroup = { ids -> viewModel.toggleSelectGroup(ids) },
+                                onToggleSelectAllVisible = { items -> viewModel.toggleSelectAllVisible(items) },
+                                onApplyDragSelection = { toSelect, toDeselect ->
+                                    viewModel.applyDragSelection(toSelect, toDeselect)
+                                },
+                                onClearSelection = { viewModel.clearSelection() },
+                                searchQuery = searchQuery,
+                                onSearchQueryChanged = { viewModel.setSearchQuery(it) },
+                                onOpenTrash = openTrash,
+                                onOpenVault = openVault,
+                                onOpenCleanup = openCleanup,
                                 isBookPageView = isBookPageView,
                                 onToggleBookPageView = toggleBookPageView,
                                 onOpenSettings = openSettingsSheet,
@@ -498,67 +625,116 @@ fun GlassbookApp(
                         animatedVisibilityScope = this@AnimatedContent,
                         getCachedBitmapForPhoto = { photo -> viewModel.getCachedPageBitmap(photo) },
                         loadBitmapForPhoto = { photo -> viewModel.loadPageBitmap(photo) },
+                        loadExifMetadata = { photo -> viewModel.loadExifMetadata(photo) },
                         onIndexChanged = { idx -> viewModel.onViewerPageChanged(idx) },
                         onBack = { viewModel.closeViewer() },
                         onToggleFavorite = { photo -> viewModel.toggleFavorite(photo) },
-                        onDeletePhoto = { photo -> viewModel.requestDeletePhoto(photo) },
+                        onDeletePhoto = { photo, moveToTrash -> viewModel.requestDeletePhoto(photo, moveToTrash) },
                         onToggleInfoSheet = { visible -> viewModel.setInfoSheetVisible(visible) },
-                        onOpenSettings = { viewModel.setSettingsSheetVisible(true) }
+                        onOpenSettings = { viewModel.setSettingsSheetVisible(true) },
+                        onEditPhoto = { photo -> editingItem = photo },
+                        onRenamePhoto = { photo, newBaseName -> viewModel.requestRenameMediaItem(photo, newBaseName) },
+                        onLockToVault = { photo -> viewModel.lockItemsToVault(listOf(photo)) },
+                        isInPictureInPictureMode = isInPictureInPictureMode,
+                        onEnterVideoPip = onEnterVideoPip
                     )
                 } else {
                     Box(modifier = Modifier.fillMaxSize())
                 }
             }
 
-            GlassBottomBar(
-                items = tabItems,
-                navBackStackEntry = navBackStackEntry,
-                visible = !uiState.isViewerOpen && !musicUiState.isPlayerSheetOpen,
-                hazeState = mainHazeState,
-                onTabSelected = { item, isAlreadySelected ->
-                    if (isAlreadySelected) {
-                        coroutineScope.launch {
-                            when (item.route) {
-                                GlassbookDestinations.PHOTOS -> {
-                                    photosGridState.animateScrollToItem(0)
-                                }
-                                GlassbookDestinations.VIDEOS -> {
-                                    videosGridState.animateScrollToItem(0)
-                                }
-                                GlassbookDestinations.ALBUMS -> {
-                                    if (uiState.selectedAlbumId != null) {
-                                        viewModel.openAlbum(null)
-                                    } else {
-                                        albumsGridState.animateScrollToItem(0)
+            if (uiState.isSelectionMode && !uiState.isViewerOpen && !musicUiState.isPlayerSheetOpen && !isInPictureInPictureMode) {
+                SelectionBatchActionBar(
+                    allSelectedFavorited = allSelectedFavorited,
+                    onShareClick = {
+                        val shared = shareSelectedMedia(context, selectedItems)
+                        if (!shared) {
+                            viewModel.emitMessage("Select device photos or videos to share")
+                        }
+                    },
+                    onFavoriteClick = {
+                        viewModel.toggleFavoriteSelected(selectedItems)
+                    },
+                    onMoveCopyClick = {
+                        isAlbumPickerOpen = true
+                    },
+                    onLockToVaultClick = {
+                        viewModel.lockItemsToVault(selectedItems)
+                    },
+                    onDeleteClick = {
+                        isBatchDeleteDialogOpen = true
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+            } else {
+                GlassBottomBar(
+                    items = tabItems,
+                    navBackStackEntry = navBackStackEntry,
+                    visible = !uiState.isViewerOpen && !musicUiState.isPlayerSheetOpen && !isTrashOpen &&
+                        !isVaultOpen && !isCleanupOpen && editingItem == null && !isInPictureInPictureMode,
+                    hazeState = mainHazeState,
+                    onTabSelected = { item, isAlreadySelected ->
+                        if (isAlreadySelected) {
+                            coroutineScope.launch {
+                                when (item.route) {
+                                    GlassbookDestinations.PHOTOS -> {
+                                        photosGridState.animateScrollToItem(0)
                                     }
-                                }
-                                GlassbookDestinations.FAVORITES -> {
-                                    favoritesGridState.animateScrollToItem(0)
-                                }
-                                GlassbookDestinations.MUSIC -> {
-                                    if (musicUiState.selectedGroupId != null) {
-                                        musicViewModel.openGroup(null)
-                                    } else {
-                                        musicListState.animateScrollToItem(0)
+                                    GlassbookDestinations.VIDEOS -> {
+                                        videosGridState.animateScrollToItem(0)
+                                    }
+                                    GlassbookDestinations.ALBUMS -> {
+                                        if (uiState.selectedAlbumId != null) {
+                                            viewModel.setSearchQuery("")
+                                            viewModel.openAlbum(null)
+                                        } else {
+                                            albumsGridState.animateScrollToItem(0)
+                                        }
+                                    }
+                                    GlassbookDestinations.FAVORITES -> {
+                                        favoritesGridState.animateScrollToItem(0)
+                                    }
+                                    GlassbookDestinations.MUSIC -> {
+                                        if (musicUiState.selectedGroupId != null) {
+                                            musicViewModel.openGroup(null)
+                                        } else {
+                                            musicListState.animateScrollToItem(0)
+                                        }
                                     }
                                 }
                             }
-                        }
-                    } else {
-                        if (uiState.selectedAlbumId != null) {
-                            viewModel.openAlbum(null)
-                        }
-                        navController.navigate(item.route) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
+                        } else {
+                            if (uiState.selectedAlbumId != null) {
+                                viewModel.setSearchQuery("")
+                                viewModel.openAlbum(null)
                             }
-                            launchSingleTop = true
-                            restoreState = true
+                            navController.navigate(item.route) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
                         }
-                    }
-                },
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+            }
+
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 98.dp)
+            ) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = if (glassColors.isDark) Color(0xFF262626) else Color(0xFF1E1E1E),
+                    contentColor = Color.White
+                )
+            }
 
             AnimatedVisibility(
                 visible = musicUiState.isPlayerSheetOpen && musicUiState.currentTrack != null,
@@ -602,15 +778,100 @@ fun GlassbookApp(
                 }
             }
 
+            if (isTrashOpen) {
+                TrashScreen(
+                    trashedItems = trashedItems,
+                    isLoading = isTrashLoading,
+                    onRefresh = { viewModel.refreshTrash() },
+                    onRestoreItems = { items -> viewModel.requestRestoreTrashedItems(items) },
+                    onDeletePermanently = { items -> viewModel.requestDeleteTrashedPermanently(items) },
+                    onBack = { isTrashOpen = false }
+                )
+            }
+
+            if (isVaultOpen) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    VaultScreen(
+                        vaultItems = vaultItems,
+                        vaultError = vaultError,
+                        hasVaultPin = !uiState.vaultPinHash.isNullOrBlank(),
+                        onClearVaultError = { viewModel.clearVaultError() },
+                        onSaveVaultPin = { pin -> viewModel.saveVaultPin(pin) },
+                        onVerifyVaultPin = { pin -> viewModel.verifyVaultPin(pin) },
+                        preparePreviewResult = { entity -> viewModel.prepareVaultPreviewResult(entity) },
+                        onClearPreviewCache = { viewModel.clearVaultPreviewCache() },
+                        onUnlockItem = { entity -> viewModel.unlockVaultItem(entity) },
+                        onDeleteItem = { entity -> viewModel.deleteVaultItem(entity) },
+                        onBack = { isVaultOpen = false }
+                    )
+                }
+            }
+
+            if (isCleanupOpen) {
+                CleanupScreen(
+                    scanResult = cleanupResult,
+                    isScanning = isCleanupScanning,
+                    onRescan = { viewModel.scanForCleanup() },
+                    onPreviewItem = { item ->
+                        isCleanupOpen = false
+                        viewModel.openPhotoInViewer(item)
+                    },
+                    onDeleteItems = { items, moveToTrash ->
+                        viewModel.requestTrashOrDeleteSelected(items, moveToTrash = moveToTrash)
+                    },
+                    onBack = { isCleanupOpen = false }
+                )
+            }
+
+            val currentEditing = editingItem
+            if (currentEditing != null) {
+                EditorScreen(
+                    item = currentEditing,
+                    onSaveEditedImage = { rotation, flipH, flipV, cropRect, matrixValues ->
+                        viewModel.saveEditedImageCopy(
+                            item = currentEditing,
+                            rotationDegrees = rotation,
+                            flipHorizontal = flipH,
+                            flipVertical = flipV,
+                            cropRectNormalized = cropRect,
+                            colorMatrixValues = matrixValues
+                        )
+                    },
+                    onTrimVideo = { startMs, endMs, onProgress ->
+                        viewModel.trimVideoCopy(
+                            item = currentEditing,
+                            startMs = startMs,
+                            endMs = endMs,
+                            onProgress = onProgress
+                        )
+                    },
+                    onSavedSuccess = { message ->
+                        editingItem = null
+                        viewModel.emitMessage(message)
+                    },
+                    onError = { message ->
+                        viewModel.emitMessage(message)
+                    },
+                    onBack = { editingItem = null }
+                )
+            }
+
             if (uiState.isSettingsSheetVisible) {
                 SettingsGlassSheet(
                     currentTransitionStyle = uiState.transitionStyle,
+                    currentThemeMode = uiState.themeMode,
                     includeCuratedShowcase = uiState.includeCuratedShowcase,
                     hapticFeedbackEnabled = uiState.hapticFeedbackEnabled,
+                    excludedAlbums = uiState.excludedAlbums,
                     hazeState = mainHazeState,
                     onSelectTransitionStyle = { style -> viewModel.setTransitionStyle(style) },
+                    onSelectThemeMode = { mode -> viewModel.setThemeMode(mode) },
                     onToggleShowcase = { enabled -> viewModel.setIncludeCuratedShowcase(enabled) },
                     onToggleHaptics = { enabled -> viewModel.setHapticFeedback(enabled) },
+                    onUnhideAlbum = { albumId -> viewModel.setAlbumExcluded(albumId, false) },
                     onDismiss = { viewModel.setSettingsSheetVisible(false) }
                 )
             }
@@ -622,8 +883,86 @@ fun GlassbookApp(
                     onDismiss = { isAboutDeveloperOpen = false }
                 )
             }
+
+            if (isAlbumPickerOpen && selectedItems.isNotEmpty()) {
+                AlbumPickerSheet(
+                    selectedCount = selectedItems.size,
+                    albums = uiState.albums,
+                    onConfirm = { folderName, existingRelPath, isMove ->
+                        isAlbumPickerOpen = false
+                        viewModel.requestMoveOrCopySelected(
+                            items = selectedItems,
+                            targetFolderName = folderName,
+                            existingRelativePath = existingRelPath,
+                            isMove = isMove
+                        )
+                    },
+                    onDismiss = { isAlbumPickerOpen = false }
+                )
+            }
+
+            if (isBatchDeleteDialogOpen && selectedItems.isNotEmpty()) {
+                BatchDeleteConfirmDialog(
+                    selectedCount = selectedItems.size,
+                    onMoveToTrash = {
+                        isBatchDeleteDialogOpen = false
+                        viewModel.requestTrashOrDeleteSelected(selectedItems, moveToTrash = true)
+                    },
+                    onDeletePermanently = {
+                        isBatchDeleteDialogOpen = false
+                        viewModel.requestTrashOrDeleteSelected(selectedItems, moveToTrash = false)
+                    },
+                    onDismiss = { isBatchDeleteDialogOpen = false }
+                )
+            }
         }
     }
+}
+
+private fun shareSelectedMedia(context: Context, items: List<MediaItem>): Boolean {
+    val shareable = items.filterNot { it.isSample }
+    if (shareable.isEmpty()) return false
+
+    val uris = ArrayList<Uri>(shareable.size)
+    var hasImages = false
+    var hasVideos = false
+    shareable.forEach { item ->
+        uris.add(Uri.parse(item.uriString))
+        if (item.isVideo) hasVideos = true else hasImages = true
+    }
+
+    val mimeType = when {
+        hasImages && hasVideos -> "*/*"
+        hasVideos -> "video/*"
+        else -> "image/*"
+    }
+
+    val shareIntent = if (uris.size == 1) {
+        Intent(Intent.ACTION_SEND).apply {
+            type = mimeType
+            putExtra(Intent.EXTRA_STREAM, uris.first())
+            clipData = ClipData.newRawUri("Shared media", uris.first())
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    } else {
+        Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = mimeType
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            val clip = ClipData.newRawUri("Shared media", uris.first())
+            for (i in 1 until uris.size) {
+                clip.addItem(ClipData.Item(uris[i]))
+            }
+            clipData = clip
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
+    return runCatching {
+        context.startActivity(
+            Intent.createChooser(shareIntent, "Share ${uris.size} ${if (uris.size == 1) "item" else "items"}")
+        )
+        true
+    }.getOrDefault(false)
 }
 
 /**

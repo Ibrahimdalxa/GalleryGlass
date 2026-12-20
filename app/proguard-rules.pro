@@ -57,6 +57,15 @@
 -keep class androidx.navigation.** { *; }
 -keep class androidx.palette.** { *; }
 
+# Coil GIF & ImageDecoder reflection safety.
+-keep class coil.decode.GifDecoder** { *; }
+-keep class coil.decode.ImageDecoderDecoder** { *; }
+
+# AndroidX ExifInterface & BiometricPrompt reflection safety.
+-keep class androidx.exifinterface.** { *; }
+-keep class androidx.biometric.** { *; }
+-dontwarn androidx.biometric.**
+
 # Keep custom View/Compose helper enums.
 -keepclassmembers enum * {
     public static **[] values();

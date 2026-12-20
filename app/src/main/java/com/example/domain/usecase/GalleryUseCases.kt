@@ -78,6 +78,31 @@ class GroupPhotosByDateUseCase {
         }
         return sorted.groupBy { it.dateGroupLabel }
     }
+
+    fun applyQuickFilterAndSearch(
+        items: List<MediaItem>,
+        chip: com.example.domain.model.QuickFilterChip,
+        searchQuery: String
+    ): List<MediaItem> {
+        val trimmedQuery = searchQuery.trim().lowercase()
+        val hasChip = chip != com.example.domain.model.QuickFilterChip.ALL
+        if (!hasChip && trimmedQuery.isEmpty()) return items
+        return items.filter { item ->
+            val chipMatches = when (chip) {
+                com.example.domain.model.QuickFilterChip.ALL -> true
+                com.example.domain.model.QuickFilterChip.GIF -> item.isGif
+                com.example.domain.model.QuickFilterChip.SCREENSHOTS -> item.isScreenshot
+                com.example.domain.model.QuickFilterChip.RAW -> item.isRaw
+                com.example.domain.model.QuickFilterChip.VIDEOS -> item.type == MediaType.VIDEO
+                com.example.domain.model.QuickFilterChip.LARGE -> item.isLargeFile
+            }
+            if (!chipMatches) return@filter false
+            if (trimmedQuery.isEmpty()) return@filter true
+            item.title.lowercase().contains(trimmedQuery) ||
+                item.bucketName.lowercase().contains(trimmedQuery) ||
+                item.dateGroupLabel.lowercase().contains(trimmedQuery)
+        }
+    }
 }
 
 /**
@@ -87,7 +112,9 @@ class GroupPhotosByDateUseCase {
 class BuildAlbumsUseCase {
     operator fun invoke(
         items: List<MediaItem>,
-        isAlreadySortedNewestFirst: Boolean = false
+        isAlreadySortedNewestFirst: Boolean = false,
+        pinnedAlbumIds: Set<String> = emptySet(),
+        excludedAlbumIds: Set<String> = emptySet()
     ): List<AlbumItem> {
         if (items.isEmpty()) return emptyList()
 
@@ -100,22 +127,30 @@ class BuildAlbumsUseCase {
         val favorites = ArrayList<MediaItem>()
         val byBucket = LinkedHashMap<String, ArrayList<MediaItem>>()
         for (item in sorted) {
-            if (item.isFavorite) {
+            if (item.isFavorite && item.bucketId !in excludedAlbumIds) {
                 favorites.add(item)
             }
             byBucket.getOrPut(item.bucketId) { ArrayList() }.add(item)
         }
 
         val result = ArrayList<AlbumItem>(byBucket.size + 2)
+        val visibleTimelineItems = if (excludedAlbumIds.isEmpty()) {
+            sorted
+        } else {
+            sorted.filterNot { it.bucketId in excludedAlbumIds }
+        }
 
         // 1. All Media virtual album
-        result.add(
-            createAlbumItem(
-                id = "ALL_PHOTOS",
-                name = "All Media",
-                albumItems = sorted
+        if (visibleTimelineItems.isNotEmpty()) {
+            result.add(
+                createAlbumItem(
+                    id = "ALL_PHOTOS",
+                    name = "All Media",
+                    albumItems = visibleTimelineItems,
+                    isPinned = false
+                )
             )
-        )
+        }
 
         // 2. Favorites virtual album (if non-empty)
         if (favorites.isNotEmpty()) {
@@ -123,24 +158,30 @@ class BuildAlbumsUseCase {
                 createAlbumItem(
                     id = "FAVORITES",
                     name = "Favorites",
-                    albumItems = favorites
+                    albumItems = favorites,
+                    isPinned = false
                 )
             )
         }
 
-        // 3. Bucket albums (grouping both photos and videos by bucketName / bucketId)
+        // 3. Bucket albums (pinned first, then non-excluded, keeping excluded hidden from Albums only via Settings? No, exclude hides from main Photos timeline!)
+        val pinnedAlbums = ArrayList<AlbumItem>()
+        val regularAlbums = ArrayList<AlbumItem>()
         for ((bucketId, bucketItems) in byBucket) {
-            if (bucketItems.isNotEmpty()) {
+            if (bucketItems.isNotEmpty() && bucketId !in excludedAlbumIds) {
                 val first = bucketItems[0]
-                result.add(
-                    createAlbumItem(
-                        id = bucketId,
-                        name = first.bucketName.ifBlank { "Library" },
-                        albumItems = bucketItems
-                    )
+                val isPinned = bucketId in pinnedAlbumIds
+                val album = createAlbumItem(
+                    id = bucketId,
+                    name = first.bucketName.ifBlank { "Library" },
+                    albumItems = bucketItems,
+                    isPinned = isPinned
                 )
+                if (isPinned) pinnedAlbums.add(album) else regularAlbums.add(album)
             }
         }
+        result.addAll(pinnedAlbums)
+        result.addAll(regularAlbums)
 
         return result
     }
@@ -148,7 +189,8 @@ class BuildAlbumsUseCase {
     private fun createAlbumItem(
         id: String,
         name: String,
-        albumItems: List<MediaItem>
+        albumItems: List<MediaItem>,
+        isPinned: Boolean
     ): AlbumItem {
         var photoCount = 0
         var videoCount = 0
@@ -161,7 +203,8 @@ class BuildAlbumsUseCase {
             coverPhoto = albumItems[0],
             count = albumItems.size,
             photoCount = photoCount,
-            videoCount = videoCount
+            videoCount = videoCount,
+            isPinned = isPinned
         )
     }
 }
